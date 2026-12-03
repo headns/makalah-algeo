@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+
+# scratch output of the analysis scripts
+src/_en_check/
+figures/rain_fig*.png
