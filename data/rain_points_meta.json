@@ -1,0 +1,33 @@
+{
+  "utara_ledeng": {
+    "request_lat": -6.8592,
+    "request_lon": 107.5948,
+    "grid_lat": -6.85413,
+    "grid_lon": 107.59057,
+    "elevation_m": 933.0,
+    "n_days": 9131,
+    "n_missing": 0,
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.8592&longitude=107.5948&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok"
+  },
+  "timur_ujungberung": {
+    "request_lat": -6.9137,
+    "request_lon": 107.7022,
+    "grid_lat": -6.9244285,
+    "grid_lon": 107.681274,
+    "elevation_m": 696.0,
+    "n_days": 9131,
+    "n_missing": 0,
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.9137&longitude=107.7022&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok"
+  },
+  "selatan_buahbatu": {
+    "request_lat": -6.97,
+    "request_lon": 107.645,
+    "grid_lat": -6.994727,
+    "grid_lon": 107.62025,
+    "elevation_m": 667.0,
+    "n_days": 9131,
+    "n_missing": 0,
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.97&longitude=107.645&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok"
+  },
+  "accessed_utc": "2026-12-03T07:54:44+00:00"
+}
