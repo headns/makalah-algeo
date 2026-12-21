@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Will it rain in Bandung? A seasonal Markov chain, interactively</title>
+<meta name="description" content="Interactive demo: a seasonal Markov chain for daily rainfall in Bandung, forecast by matrix diagonalization.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=Inter:wght@400;600;700&display=swap">
+<style>
+/* Tokens mirror headns.pages.dev (src/styles/tokens.css, DESIGN.md: technical book). */
+:root {
+  color-scheme: light;
+  --color-bg: #ffffff;
+  --color-surface: #f4f5f6;
+  --color-surface-inverse: #14171a;
+  --color-text: #1a1d1f;
+  --color-text-inverse: #ffffff;
+  --color-text-muted: #5a6066;
+  --color-text-muted-inverse: #b4bac0;
+  --color-border: #d9dcdf;
+  --color-border-inverse: #3a4046;
+  --color-link: #0b5cad;
+  --color-link-hover: #084a8c;
+  --color-accent: #d3002d;
+  --color-accent-hover: #a80023;
+  /* data only: the three weather states are ordered, so one blue ramp, light to dark */
+  --color-state-1: #7fb0e0;
+  --color-state-2: #2f72c4;
+  --color-state-3: #12397a;
+
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --text-base: 1.0625rem;
+  --text-label: 0.75rem;
+  --text-small: 0.875rem;
+  --text-h3: 1.25rem;
+  --text-lede: 1.3rem;
+  --text-h1: clamp(2.5rem, 1.6rem + 3.5vw, 4rem);
+  --tracking-heading: -0.02em;
+  --tracking-label: 0.08em;
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem; --space-8: 4rem; --space-9: 6rem;
+  --section-pad: var(--space-8);
+  --gutter: clamp(1.25rem, 4vw, 3rem);
+  --width-content: 75rem;
+  --width-prose: 66ch;
+  --radius: 2px;
+  --rule: 1px solid var(--color-border);
+  --duration: 150ms;
+}
+@media (min-width: 40rem) { :root { --section-pad: var(--space-9); } }
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--color-bg); color: var(--color-text);
+  font-family: var(--font-body); font-size: var(--text-base); line-height: 1.6; overflow-x: clip;
+}
+h1, h2, h3 { font-weight: 700; line-height: 1.15; letter-spacing: var(--tracking-heading); margin: 0; }
+p { margin: 0; }
+a { color: var(--color-link); text-decoration-thickness: 1px; text-underline-offset: 0.18em; transition: color var(--duration) ease; }
+a:hover { color: var(--color-link-hover); }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.wrap { max-width: var(--width-content); margin-inline: auto; padding-inline: var(--gutter); }
+.label {
+  font-family: var(--font-mono); font-size: var(--text-label); text-transform: uppercase;
+  letter-spacing: var(--tracking-label); color: var(--color-text-muted);
+}
+
+/* top bar, back button, footer: same as the site */
+.site-header { background: var(--color-surface-inverse); color: var(--color-text-inverse); }
+.site-header .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-5); padding-block: var(--space-4); }
+.wordmark { font-weight: 700; font-size: var(--text-h3); letter-spacing: var(--tracking-heading); text-decoration: none; color: var(--color-text-inverse); }
+.wordmark:hover { color: var(--color-text-inverse); }
+.site-nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.site-nav a { color: var(--color-text-inverse); text-decoration: none; padding-block: var(--space-1); border-bottom: 3px solid transparent; }
+.site-nav a:hover { color: var(--color-text-inverse); border-bottom-color: var(--color-border-inverse); }
+.site-nav a[aria-current="page"] { border-bottom-color: var(--color-accent); }
+.backbar { padding-top: var(--space-5); }
+.btn {
+  display: inline-block; border: 1px solid var(--color-text); border-radius: var(--radius); background: transparent;
+  color: var(--color-text); font-weight: 600; text-decoration: none; padding: var(--space-1) var(--space-4); font-size: var(--text-small);
+  transition: color var(--duration) ease, background-color var(--duration) ease;
+}
+.btn:hover { background: var(--color-text); color: var(--color-bg); }
+.site-footer { background: var(--color-surface-inverse); color: var(--color-text-muted-inverse); border-top: 4px solid var(--color-accent); padding-block: var(--space-7); font-size: var(--text-small); }
+.site-footer p { max-width: var(--width-prose); }
+.site-footer p + p { margin-top: var(--space-3); }
+.site-footer a { color: var(--color-text-inverse); text-decoration-color: var(--color-border-inverse); }
+.site-footer a:hover { color: var(--color-text-inverse); text-decoration-color: currentColor; }
+
+/* page head */
+.page { padding-block: var(--space-7) var(--section-pad); }
+.page-head { margin-bottom: var(--space-7); }
+.page-head .label { margin-bottom: var(--space-3); }
+.page-head h1 { font-size: var(--text-h1); margin-bottom: var(--space-5); }
+.page-head h1::after { content: ""; display: block; width: 2.5rem; height: 3px; background: var(--color-accent); margin-top: var(--space-3); }
+.lede { font-size: var(--text-lede); max-width: var(--width-prose); }
+.lede i { font-style: italic; }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-7); align-items: end; padding-block: var(--space-5); border-top: var(--rule); margin-bottom: var(--space-5); }
+.ctl .label { display: block; margin-bottom: var(--space-2); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+.seg button {
+  font: inherit; font-size: var(--text-small); font-weight: 600; cursor: pointer;
+  border: 1px solid var(--color-text); border-radius: var(--radius); background: transparent; color: var(--color-text);
+  padding: var(--space-1) var(--space-4); transition: color var(--duration) ease, background-color var(--duration) ease, border-color var(--duration) ease;
+}
+.seg button:hover { background: var(--color-text); color: var(--color-bg); }
+.seg button[aria-pressed="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-inverse); }
+.krow { display: flex; align-items: center; gap: var(--space-3); }
+.krow input { width: 14rem; accent-color: var(--color-accent); }
+.kval { font-family: var(--font-mono); font-size: var(--text-small); min-width: 5rem; }
+
+/* figures: book-style plates separated by hairlines, not cards */
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: var(--space-7) var(--space-8); }
+.fig { border-top: var(--rule); padding-top: var(--space-4); position: relative; min-width: 0; }
+.fig .label.num { color: var(--color-accent); margin-bottom: var(--space-2); }
+.fig h2 { font-size: var(--text-h3); margin-bottom: var(--space-2); }
+.fig .sub { color: var(--color-text-muted); font-size: var(--text-small); margin-bottom: var(--space-4); max-width: var(--width-prose); }
+.span2 { grid-column: 1 / -1; }
+.hero { display: flex; gap: var(--space-7); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.hero .big { font-size: 2.75rem; font-weight: 700; letter-spacing: var(--tracking-heading); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.hero .big.muted { color: var(--color-text-muted); }
+.hero .label { margin-top: var(--space-2); }
+.legend { display: flex; gap: var(--space-2) var(--space-5); flex-wrap: wrap; margin-bottom: var(--space-3); text-transform: none; letter-spacing: 0; font-size: var(--text-label); }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--c); margin-right: var(--space-2); vertical-align: 3px; }
+.legend .dot::before { width: 9px; height: 9px; border: 2px solid var(--c); border-radius: 50%; background: var(--color-bg); vertical-align: -1px; }
+.legend .dash::before { border-top-style: dashed; border-top-color: var(--color-text-muted); }
+
+svg { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--font-mono); }
+svg text { fill: var(--color-text-muted); font-size: 11px; }
+svg .ink { fill: var(--color-text); font-family: var(--font-body); font-size: 13px; }
+svg .val { fill: var(--color-text); font-size: 12px; }
+
+table.mat { border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; margin-bottom: var(--space-4); }
+table.mat th { font-family: var(--font-mono); font-weight: 400; font-size: var(--text-label); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--color-text-muted); padding: var(--space-1) var(--space-3); }
+table.mat th[scope="row"] { text-align: right; }
+table.mat td { width: 5rem; height: 2.75rem; text-align: center; border-radius: var(--radius); font-family: var(--font-mono); font-size: var(--text-small); }
+table.mat td.sel { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.math { font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.8; overflow-x: auto; white-space: nowrap; background: var(--color-surface); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.math .hl { color: var(--color-accent); }
+
+.tip {
+  position: absolute; pointer-events: none; background: var(--color-surface-inverse); color: var(--color-text-inverse);
+  font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.5; padding: var(--space-2) var(--space-3); border-radius: var(--radius);
+  white-space: nowrap; opacity: 0; transition: opacity 80ms; z-index: 5; font-variant-numeric: tabular-nums;
+}
+.tip b { font-weight: 400; color: var(--color-text-muted-inverse); }
+
+details.tv { margin-top: var(--space-7); border-top: var(--rule); border-bottom: var(--rule); padding-block: var(--space-4); }
+details.tv summary { cursor: pointer; list-style: none; font-weight: 700; font-size: var(--text-h3); letter-spacing: var(--tracking-heading); display: flex; justify-content: space-between; align-items: baseline; }
+details.tv summary::-webkit-details-marker { display: none; }
+details.tv summary:hover { color: var(--color-link); }
+details.tv summary .label::after { content: "  +"; color: var(--color-accent); font-weight: 600; }
+details.tv[open] summary .label::after { content: "  \2212"; }
+.tablewrap { overflow-x: auto; }
+table.data { border-collapse: collapse; margin-top: var(--space-4); font-variant-numeric: tabular-nums; font-size: var(--text-small); }
+table.data th, table.data td { padding: var(--space-2) var(--space-5) var(--space-2) 0; text-align: right; border-bottom: var(--rule); }
+table.data th { font-family: var(--font-mono); font-weight: 400; font-size: var(--text-label); text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--color-text-muted); }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+table.data tr.cur td { font-weight: 600; color: var(--color-accent); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" data-href="/">headns</a>
+    <nav class="site-nav" aria-label="Main">
+      <a data-href="/projects" aria-current="page">Projects</a>
+      <a data-href="/blog">Blog</a>
+      <a data-href="/gallery">Gallery</a>
+      <a data-href="/about">About</a>
+      <a data-href="/cv">CV</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap backbar"><a class="btn" data-href="/projects/rainfall-markov">← Project</a></div>
+
+<main class="wrap page">
+  <div class="page-head">
+    <p class="label">Interactive demo · IF2123 Linear Algebra</p>
+    <h1>Will it rain in Bandung tomorrow? And in a week?</h1>
+    <p class="lede">Each day is clear (&lt;1&nbsp;mm), light rain (1&ndash;10&nbsp;mm) or moderate&ndash;heavy rain (&ge;10&nbsp;mm). A Markov chain fitted to 25 years of daily data turns today's weather into probabilities <i>k</i> days ahead, <b>x</b><sub>k</sub> = A<sup>k</sup><b>x</b><sub>0</sub>, computed by diagonalization, A<sup>k</sup> = P&thinsp;D<sup>k</sup>&thinsp;P<sup>&minus;1</sup>.</p>
+  </div>
+
+  <div class="controls">
+    <div class="ctl"><span class="label" id="lab-season">Season</span>
+      <div class="seg" role="group" aria-labelledby="lab-season" id="seg-season"></div></div>
+    <div class="ctl"><span class="label" id="lab-state">Today's weather</span>
+      <div class="seg" role="group" aria-labelledby="lab-state" id="seg-state"></div></div>
+    <div class="ctl"><label class="label" for="k">Days ahead, k</label>
+      <div class="krow"><input type="range" id="k" min="0" max="14" step="1" value="1"><span class="kval" id="kval"></span></div></div>
+  </div>
+
+  <div class="figs">
+    <section class="fig">
+      <p class="label num">Fig. 1</p>
+      <h2 id="fc-title">Forecast</h2>
+      <p class="sub" id="fc-sub"></p>
+      <div class="hero">
+        <div><div class="big" id="h-rain"></div><div class="label" id="h-rain-l"></div></div>
+        <div><div class="big muted" id="h-inf"></div><div class="label">Long-run chance of rain, &pi;</div></div>
+      </div>
+      <div class="legend label"><span class="dash">stationary distribution &pi;</span></div>
+      <svg id="bars" viewBox="0 0 360 150" role="img" aria-label="Forecast probabilities per state"></svg>
+    </section>
+
+    <section class="fig">
+      <p class="label num">Fig. 2</p>
+      <h2>Path on the probability simplex</h2>
+      <p class="sub">Every distribution is a point in the triangle. The path heads for &pi; and, after a few days, runs along the eigenvector <b>v</b><sub>2</sub>. Click a dot to jump to that day.</p>
+      <div class="legend label"><span class="dot" style="--c:var(--color-text)">x<sub>0</sub>, x<sub>1</sub>, &hellip;, x<sub>14</sub></span><span class="dot" style="--c:var(--color-accent)">selected day</span><span class="dash">the line &pi; + t&thinsp;v<sub>2</sub></span></div>
+      <svg id="simplex" viewBox="0 0 360 285" role="img" aria-label="Trajectory of the forecast distribution on the probability simplex"></svg>
+    </section>
+
+    <section class="fig">
+      <p class="label num">Fig. 3</p>
+      <h2>How fast today is forgotten</h2>
+      <p class="sub">Distance &#8214;x<sub>k</sub> &minus; &pi;&#8214;<sub>2</sub> on a log scale. It falls by a factor |&lambda;<sub>2</sub>| per day.</p>
+      <div class="legend label"><span style="--c:var(--color-text)">distance</span><span class="dash">bound (|c<sub>2</sub>|&#8214;v<sub>2</sub>&#8214; + |c<sub>3</sub>|&#8214;v<sub>3</sub>&#8214;)&thinsp;|&lambda;<sub>2</sub>|<sup>k</sup></span></div>
+      <svg id="conv" viewBox="0 0 360 210" role="img" aria-label="Convergence of the distance to the stationary distribution"></svg>
+    </section>
+
+    <section class="fig">
+      <p class="label num">Fig. 4</p>
+      <h2>Transition matrix A</h2>
+      <p class="sub">Column = today, row = tomorrow. Each column sums to 1. The outlined column is today's weather.</p>
+      <table class="mat" id="mat"></table>
+      <div class="math" id="eig"></div>
+    </section>
+
+    <section class="fig span2">
+      <p class="label num">Fig. 5</p>
+      <h2>The diagonalization at work</h2>
+      <p class="sub">With <b>c</b> = P<sup>&minus;1</sup><b>x</b><sub>0</sub>, the forecast splits into the stationary part plus two decaying eigenvector terms (c<sub>1</sub> = 1 always).</p>
+      <div class="math" id="decomp"></div>
+    </section>
+  </div>
+
+  <details class="tv">
+    <summary>Table view <span class="label">k = 0 to 14</span></summary>
+    <div class="tablewrap"><table class="data" id="tbl"></table></div>
+  </details>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap" id="foot"></div>
+</footer>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+const D = window.RAIN;
+const KMAX = 14;
+const SEASONS = [["wet", "Wet (Nov–May)"], ["dry", "Dry (Jun–Oct)"], ["pooled", "Whole year"]];
+const COL = ["var(--color-state-1)", "var(--color-state-2)", "var(--color-state-3)"];
+const st = { season: "wet", state: 0, k: 1 };
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const pct = (x, d = 1) => (100 * x).toFixed(d) + "%";
+const fx = (x, d = 3) => (x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+
+// Site links: root-relative when served from the site, absolute when opened from the repo.
+const SITE = location.protocol.startsWith("http") && location.pathname.startsWith("/projects/") ? "" : "https://headns.pages.dev";
+for (const a of document.querySelectorAll("a[data-href]")) a.href = SITE + a.dataset.href;
+
+// ---------- linear algebra (3x3) ----------
+const matVec = (M, v) => M.map((row) => row.reduce((s, a, j) => s + a * v[j], 0));
+const col = (M, j) => M.map((row) => row[j]);
+const norm = (v) => Math.hypot(...v);
+const e = (j) => [0, 1, 2].map((i) => (i === j ? 1 : 0));
+function forecast(m, j, k) {
+  // x_k = P D^k P^-1 e_j
+  const c = matVec(m.Pinv, e(j));
+  const dk = m.lambda.map((l, i) => Math.pow(l, k) * c[i]);
+  return matVec(m.P, dk);
+}
+// eigenvectors scaled as in the paper: v1 = pi (sums to 1), v2 and v3 unit length
+function scaled(m) {
+  const v = [0, 1, 2].map((i) => col(m.P, i));
+  const s = [v[0].reduce((a, b) => a + b, 0), norm(v[1]), norm(v[2])];
+  return { v: v.map((vi, i) => vi.map((x) => x / s[i])), s };
+}
+
+// ---------- svg helpers ----------
+function el(tag, attrs = {}, parent) {
+  const n = document.createElementNS(NS, tag);
+  for (const [a, b] of Object.entries(attrs)) n.setAttribute(a, b);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function txt(parent, x, y, s, attrs = {}) { const t = el("text", { x, y, ...attrs }, parent); t.textContent = s; return t; }
+const tip = $("tip");
+function showTip(evt, html) {
+  tip.innerHTML = html; tip.style.opacity = 1;
+  const x = evt.pageX + 14, y = evt.pageY + 14;
+  tip.style.left = Math.min(x, document.documentElement.clientWidth - tip.offsetWidth - 8) + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => (tip.style.opacity = 0);
+function hover(node, html) {
+  node.addEventListener("pointermove", (ev) => showTip(ev, html()));
+  node.addEventListener("pointerleave", hideTip);
+}
+
+// ---------- controls ----------
+function seg(host, items, key) {
+  for (const [val, label] of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.dataset.val = val;
+    b.addEventListener("click", () => { st[key] = typeof st[key] === "number" ? Number(val) : val; render(); });
+    host.appendChild(b);
+  }
+}
+seg($("seg-season"), SEASONS, "season");
+seg($("seg-state"), D.states.map((s, i) => [i, s]), "state");
+$("k").addEventListener("input", (ev) => { st.k = Number(ev.target.value); render(); });
+
+// ---------- panels ----------
+function drawBars(x, pi) {
+  const svg = $("bars"); svg.replaceChildren();
+  const L = 150, R = 300, rowH = 44, bh = 18;
+  const sx = (v) => L + v * (R - L);
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    el("line", { x1: sx(t), x2: sx(t), y1: 6, y2: 3 * rowH, stroke: "var(--color-border)" }, svg);
+    txt(svg, sx(t), 3 * rowH + 14, (t * 100) + "%", { "text-anchor": "middle" });
+  }
+  x.forEach((v, i) => {
+    const y = i * rowH + 12;
+    txt(svg, L - 10, y + bh / 2 + 4, D.states[i], { "text-anchor": "end", class: "ink" });
+    el("rect", { x: L, y, width: Math.max(0, sx(v) - L), height: bh, rx: 2, fill: COL[i] }, svg);
+    el("line", { x1: sx(pi[i]), x2: sx(pi[i]), y1: y - 5, y2: y + bh + 5, stroke: "var(--color-text-muted)", "stroke-width": 1.5, "stroke-dasharray": "3 3" }, svg);
+    txt(svg, 360, y + bh / 2 + 4, pct(v), { class: "val", "text-anchor": "end" });
+    const hit = el("rect", { x: L - 120, y: y - 8, width: R - L + 150, height: bh + 16, fill: "transparent" }, svg);
+    hover(hit, () => `<b>${D.states[i]}</b><br>in ${st.k} day${st.k === 1 ? "" : "s"}: ${pct(v)}<br>long run (π): ${pct(pi[i])}`);
+  });
+}
+
+const VERT = [[40, 262], [320, 262], [180, 20]]; // C, L, H
+const toXY = (p) => [0, 1].map((a) => p[0] * VERT[0][a] + p[1] * VERT[1][a] + p[2] * VERT[2][a]);
+function drawSimplex(m, traj, sv) {
+  const svg = $("simplex"); svg.replaceChildren();
+  const tri = VERT.map((v) => v.join(",")).join(" ");
+  const clip = el("clipPath", { id: "tri" }, el("defs", {}, svg));
+  el("polygon", { points: tri }, clip);
+  el("polygon", { points: tri, fill: "none", stroke: "var(--color-border)" }, svg);
+  for (let i = 0; i < 3; i++) {
+    const [vx, vy] = VERT[i];
+    el("circle", { cx: vx, cy: vy, r: 5, fill: COL[i] }, svg);
+    txt(svg, vx + (i === 0 ? -6 : i === 1 ? 6 : 0), vy + (i === 2 ? -10 : 20), D.states[i], { "text-anchor": i === 0 ? "start" : i === 1 ? "end" : "middle", class: "ink" });
+  }
+  // the line through pi along v2 (v2 sums to 0, so it stays in the plane of the simplex)
+  const p0 = toXY(m.pi), q = toXY(sv.v[1].map((a, i) => a + m.pi[i]));
+  const d = [q[0] - p0[0], q[1] - p0[1]];
+  el("line", { x1: p0[0] - 9 * d[0], y1: p0[1] - 9 * d[1], x2: p0[0] + 9 * d[0], y2: p0[1] + 9 * d[1], stroke: "var(--color-text-muted)", "stroke-dasharray": "5 4", "clip-path": "url(#tri)" }, svg);
+  const pts = traj.map(toXY);
+  el("polyline", { points: pts.map((p) => p.join(",")).join(" "), fill: "none", stroke: "var(--color-text)", "stroke-width": 1.5, "stroke-linejoin": "round" }, svg);
+  // stationary distribution, a ring under the dots
+  el("circle", { cx: p0[0], cy: p0[1], r: 8, fill: "none", stroke: "var(--color-text-muted)", "stroke-width": 1.5 }, svg);
+  txt(svg, p0[0] + 12, p0[1] - 9, "π", { class: "ink", "font-size": 14 });
+  pts.forEach((p, k) => {
+    const cur = k === st.k;
+    el("circle", { cx: p[0], cy: p[1], r: cur ? 6 : 3.5, fill: cur ? "var(--color-accent)" : "var(--color-bg)", stroke: cur ? "var(--color-accent)" : "var(--color-text)", "stroke-width": 1.5 }, svg);
+    const hit = el("circle", { cx: p[0], cy: p[1], r: 11, fill: "transparent", style: "cursor:pointer" }, svg);
+    hit.addEventListener("click", () => { st.k = k; render(); });
+    hover(hit, () => `<b>k = ${k}</b><br>${D.short.map((s, i) => `${s} ${pct(traj[k][i])}`).join(" · ")}`);
+  });
+}
+
+function drawConv(dist, bound, lam2) {
+  const svg = $("conv"); svg.replaceChildren();
+  const L = 44, R = 344, T = 8, B = 176;
+  const lo = -4, hi = 0; // log10 range
+  const sx = (k) => L + (k / KMAX) * (R - L);
+  const sy = (v) => T + ((hi - Math.log10(Math.max(v, 1e-6))) / (hi - lo)) * (B - T);
+  for (let p = lo; p <= hi; p++) {
+    el("line", { x1: L, x2: R, y1: sy(10 ** p), y2: sy(10 ** p), stroke: "var(--color-border)" }, svg);
+    txt(svg, L - 6, sy(10 ** p) + 4, ["1", "0.1", "0.01", "10⁻³", "10⁻⁴"][-p], { "text-anchor": "end" });
+  }
+  for (let k = 0; k <= KMAX; k += 2) txt(svg, sx(k), B + 16, k, { "text-anchor": "middle" });
+  txt(svg, (L + R) / 2, B + 32, "DAYS AHEAD k", { "text-anchor": "middle", "letter-spacing": "0.08em" });
+  el("line", { x1: L, x2: R, y1: B, y2: B, stroke: "var(--color-text-muted)" }, svg);
+  const clipId = "cv";
+  el("rect", { x: L, y: T - 4, width: R - L, height: B - T + 4 }, el("clipPath", { id: clipId }, el("defs", {}, svg)));
+  const line = (arr, attrs) => el("polyline", { points: arr.map((v, k) => `${sx(k)},${sy(v)}`).join(" "), fill: "none", "clip-path": `url(#${clipId})`, ...attrs }, svg);
+  line(bound, { stroke: "var(--color-text-muted)", "stroke-width": 1.5, "stroke-dasharray": "5 4" });
+  line(dist, { stroke: "var(--color-text)", "stroke-width": 1.5, "stroke-linejoin": "round" });
+  const cross = el("line", { y1: T, y2: B, stroke: "var(--color-border)", opacity: 0 }, svg);
+  dist.forEach((v, k) => {
+    if (v < 1e-4) return;
+    const cur = k === st.k;
+    el("circle", { cx: sx(k), cy: sy(v), r: cur ? 5.5 : 3, fill: cur ? "var(--color-accent)" : "var(--color-bg)", stroke: cur ? "var(--color-accent)" : "var(--color-text)", "stroke-width": 1.5 }, svg);
+  });
+  txt(svg, R, T + 12, `|λ₂| = ${lam2.toFixed(3)}`, { "text-anchor": "end", class: "val" });
+  const hit = el("rect", { x: L, y: T, width: R - L, height: B - T, fill: "transparent" }, svg);
+  hit.addEventListener("pointermove", (ev) => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const k = Math.max(0, Math.min(KMAX, Math.round(((loc.x - L) / (R - L)) * KMAX)));
+    cross.setAttribute("x1", sx(k)); cross.setAttribute("x2", sx(k)); cross.setAttribute("opacity", 1);
+    showTip(ev, `<b>k = ${k}</b><br>distance ${dist[k].toExponential(2)}<br>bound ${bound[k].toExponential(2)}`);
+  });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("opacity", 0); hideTip(); });
+}
+
+function drawMatrix(m) {
+  const t = $("mat");
+  const head = `<tr><th></th>${D.short.map((s) => `<th scope="col">${s} today</th>`).join("")}</tr>`;
+  const rows = m.A.map((row, i) => `<tr><th scope="row">${D.short[i]} next</th>${row.map((a, j) =>
+    `<td class="${j === st.state ? "sel" : ""}" style="background:color-mix(in oklab, var(--color-state-3) ${Math.min(100, Math.round(12 + a * 110))}%, var(--color-surface));color:${a > 0.35 ? "var(--color-text-inverse)" : "var(--color-text)"}">${a.toFixed(3)}</td>`).join("")}</tr>`).join("");
+  t.innerHTML = head + rows;
+  const tau = -1 / Math.log(Math.abs(m.lambda[1]));
+  $("eig").innerHTML = `λ = ${m.lambda.map((l) => fx(l)).join(", ")}<br>π = (${m.pi.map((p) => p.toFixed(3)).join(", ")})ᵀ<br>e-folding time τ = −1/ln|λ₂| = ${tau.toFixed(2)} days`;
+}
+
+function drawDecomp(m, sv, j, k, x) {
+  const c = matVec(m.Pinv, e(j)).map((ci, i) => ci * sv.s[i]); // coefficients for the scaled eigenvectors
+  const v = sv.v, l = m.lambda;
+  const vec = (a) => "(" + a.map((z) => fx(z)).join(", ") + ")";
+  const t2 = c[1] * l[1] ** k, t3 = c[2] * l[2] ** k;
+  $("decomp").innerHTML =
+    `c = P⁻¹x₀ = ${vec(c)}<br>` +
+    `x<sub>${k}</sub> = π + c₂λ₂<sup>${k}</sup>v₂ + c₃λ₃<sup>${k}</sup>v₃<br>` +
+    `&nbsp;&nbsp;&nbsp;= ${vec(m.pi)} + (${fx(c[1])})(${fx(l[1])})<sup>${k}</sup>${vec(v[1])} + (${fx(c[2])})(${fx(l[2])})<sup>${k}</sup>${vec(v[2])}<br>` +
+    `&nbsp;&nbsp;&nbsp;= ${vec(m.pi)} + <span class="hl">${fx(t2, 4)}</span>·v₂ + <span class="hl">${fx(t3, 4)}</span>·v₃ = <b>${vec(x)}</b>`;
+}
+
+function drawTable(traj) {
+  $("tbl").innerHTML = `<tr><th>k</th>${D.states.map((s) => `<th>${s}</th>`).join("")}<th>Rain (≥1 mm)</th></tr>` +
+    traj.map((x, k) => `<tr class="${k === st.k ? "cur" : ""}"><td>${k}</td>${x.map((v) => `<td>${pct(v)}</td>`).join("")}<td>${pct(1 - x[0])}</td></tr>`).join("");
+}
+
+function render() {
+  const m = D.models[st.season], sv = scaled(m), j = st.state, k = st.k;
+  for (const b of document.querySelectorAll("#seg-season button")) b.setAttribute("aria-pressed", b.dataset.val === st.season);
+  for (const b of document.querySelectorAll("#seg-state button")) b.setAttribute("aria-pressed", Number(b.dataset.val) === j);
+  $("k").value = k;
+  $("kval").textContent = k === 0 ? "today" : k === 1 ? "1 day" : k + " days";
+
+  const traj = Array.from({ length: KMAX + 1 }, (_, i) => forecast(m, j, i));
+  const x = traj[k];
+  const c = matVec(m.Pinv, e(j));
+  const C = Math.abs(c[1]) * norm(col(m.P, 1)) + Math.abs(c[2]) * norm(col(m.P, 2));
+  const lam2 = Math.abs(m.lambda[1]);
+  const dist = traj.map((xi) => norm(xi.map((a, i) => a - m.pi[i])));
+  const bound = traj.map((_, i) => C * lam2 ** i);
+
+  const when = k === 0 ? "today" : k === 1 ? "tomorrow" : `in ${k} days`;
+  $("fc-title").textContent = `Forecast for ${when}`;
+  $("fc-sub").textContent = `${SEASONS.find((s) => s[0] === st.season)[1]}, today ${D.states[j].toLowerCase()}.`;
+  $("h-rain").textContent = pct(1 - x[0]);
+  $("h-rain-l").textContent = `Chance of rain (≥1 mm) ${when}`;
+  $("h-inf").textContent = pct(1 - m.pi[0]);
+
+  drawBars(x, m.pi);
+  drawSimplex(m, traj, sv);
+  drawConv(dist, bound, lam2);
+  drawMatrix(m);
+  drawDecomp(m, sv, j, k, x);
+  drawTable(traj);
+}
+
+$("foot").innerHTML =
+  `<p>Data: ${D.n_days.toLocaleString("en")} days (${D.period[0]} to ${D.period[1]}) of ERA5/ERA5-Land reanalysis for central Bandung ` +
+  `(grid ${D.grid.lat.toFixed(3)}°, ${D.grid.lon.toFixed(3)}°), served by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). ` +
+  `Wet-season months are those with an above-average share of rainy days.</p>` +
+  `<p>The probabilities describe this model and period. They are not an operational forecast.</p>`;
+render();
+</script>
+</body>
+</html>
