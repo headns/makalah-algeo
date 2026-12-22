@@ -42,7 +42,7 @@ def main() -> None:
             "lambda": r(lam, 12),
             "P": r(P, 10),
             "Pinv": r(Pinv, 10),
-            "pi": r(sp["pi"]),
+            "pi": r(sp["pi"], 12),
             "transitions": int(np.sum(R["counts"][key])),
         }
     data = {
