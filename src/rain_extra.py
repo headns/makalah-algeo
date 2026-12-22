@@ -25,7 +25,7 @@ import rain_markov as rm  # noqa: E402
 plt = rm.plt
 ROOT = rm.ROOT
 OUT = rm.OUT_DIR / "results_rain_extra.json"
-KS = range(1, rm.KMAX + 1)
+KS = rm.KS
 
 LOCATIONS = {
     "pusat_alun2": ROOT / "data" / "bandung_rain_daily.csv",
@@ -54,19 +54,14 @@ def analyse(dates, mm, thresholds, rng) -> dict:
     n = len(s)
     blocks = rm.hydro_blocks(dates)
     M_all = rm.fit(s, months, [(0, n - 1)])
-    evs, fold_skill1 = [], []
-    for f, test in enumerate(blocks):
-        M = rm.fit(s, months, [b for i, b in enumerate(blocks) if i != f])
-        e = rm.evaluate(s, months, M, test)
-        evs.append(e)
-        fold_skill1.append(float(1 - e[1]["markov_musiman"]["brier"].mean() / e[1]["klimatologi_musiman"]["brier"].mean()))
+    _, evs = rm.cross_validate(s, months, blocks)
     ev = rm.pool(evs)
     out = {
         "state_share": (np.bincount(s, minlength=rm.R) / n).tolist(),
         "wet_months": M_all["info"]["wet_months"],
         "pi": {k: M_all["sp"][k]["pi"].tolist() for k in M_all["sp"]},
         "lambda2": {k: rm.lam2(M_all["sp"][k]) for k in M_all["sp"]},
-        "fold_skill_k1": fold_skill1,
+        "fold_skill_k1": [float(1 - e[1]["markov_musiman"]["brier"].mean() / e[1]["klimatologi_musiman"]["brier"].mean()) for e in evs],
         "skill": {},
     }
     for k in KS:

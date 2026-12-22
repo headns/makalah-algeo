@@ -52,6 +52,8 @@ DISP = ["Clear", "Light rain", "Moderate\u2013heavy rain"] if EN else STATES
 TICKS = ["C", "L", "H"] if EN else ["C", "R", "L"]
 R = len(STATES)
 KMAX = 7
+KS = range(1, KMAX + 1)
+I = np.eye(R)  # baris ke-j = vektor satuan e_j
 NB_SKILL = 2000  # replikasi bootstrap blok-tahun untuk selang skill
 
 COMMA = FuncFormatter(lambda v, _: f"{v:g}".replace(".", DEC).replace("-", "\u2212"))
@@ -125,9 +127,12 @@ def wet_months_from(s: np.ndarray, months: np.ndarray, idx: np.ndarray) -> dict:
 def count_matrix(s: np.ndarray, idx: np.ndarray) -> np.ndarray:
     """C[j, i] = jumlah transisi j -> i untuk hari asal t dalam idx (s[t] -> s[t+1])."""
     C = np.zeros((R, R))
-    for t in idx:
-        C[s[t], s[t + 1]] += 1
+    np.add.at(C, (s[idx], s[idx + 1]), 1)
     return C
+
+
+def count_seasons(s: np.ndarray, tr: np.ndarray, wet: np.ndarray) -> dict:
+    return {"global": count_matrix(s, tr), "hujan": count_matrix(s, tr[wet[tr] == 1]), "kemarau": count_matrix(s, tr[wet[tr] == 0])}
 
 
 def to_column_stochastic(C: np.ndarray) -> np.ndarray:
@@ -179,67 +184,40 @@ def mc_ci(C: np.ndarray, rng, nb=2000):
     }
 
 
-def second_order_lr(s: np.ndarray) -> dict:
-    """Uji rasio-kemungkinan orde-1 vs orde-2 (df = R*(R-1)^2 = 12)."""
-    n3 = np.zeros((R, R, R))
-    for t in range(len(s) - 2):
-        n3[s[t], s[t + 1], s[t + 2]] += 1
-    n_ij = n3.sum(axis=2)
-    n_jk = n3.sum(axis=0)
-    n_j = n3.sum(axis=(0, 2))
-    G = 0.0
-    for i in range(R):
-        for j in range(R):
-            for k in range(R):
-                if n3[i, j, k] > 0:
-                    G += 2 * n3[i, j, k] * np.log(n3[i, j, k] * n_j[j] / (n_ij[i, j] * n_jk[j, k]))
-    return {"G": float(G), "df": R * (R - 1) ** 2, "chi2_crit_5pct": 21.026}
+def second_order_lr(s: np.ndarray, mid_mask: np.ndarray | None = None) -> dict:
+    """Uji rasio-kemungkinan orde-1 vs orde-2 (df = R*(R-1)^2 = 12).
 
-
-def second_order_lr_masked(s: np.ndarray, mid_mask: np.ndarray) -> dict:
-    """Uji rasio-kemungkinan orde-1 vs orde-2 hanya untuk tripel (t, t+1, t+2) dengan mid_mask[t+1] benar."""
+    Kalau mid_mask diisi, hanya tripel (t, t+1, t+2) dengan mid_mask[t+1] benar yang dihitung.
+    """
+    t = np.arange(len(s) - 2) if mid_mask is None else np.flatnonzero(mid_mask[1:-1])
     n3 = np.zeros((R, R, R))
-    for t in range(len(s) - 2):
-        if mid_mask[t + 1]:
-            n3[s[t], s[t + 1], s[t + 2]] += 1
+    np.add.at(n3, (s[t], s[t + 1], s[t + 2]), 1)
     n_ij, n_jk, n_j = n3.sum(axis=2), n3.sum(axis=0), n3.sum(axis=(0, 2))
     G = 0.0
-    for i in range(R):
-        for j in range(R):
-            for k in range(R):
-                if n3[i, j, k] > 0:
-                    G += 2 * n3[i, j, k] * np.log(n3[i, j, k] * n_j[j] / (n_ij[i, j] * n_jk[j, k]))
-    return {"G": float(G), "df": R * (R - 1) ** 2, "n_triples": int(n3.sum())}
+    for i, j, k in np.argwhere(n3 > 0):
+        G += 2 * n3[i, j, k] * np.log(n3[i, j, k] * n_j[j] / (n_ij[i, j] * n_jk[j, k]))
+    out = {"G": float(G), "df": R * (R - 1) ** 2}
+    return {**out, "chi2_crit_5pct": 21.026} if mid_mask is None else {**out, "n_triples": len(t)}
 
 
-def order2_eval(s, months, blocks, rng) -> dict:
+def order2_eval(s, blocks, models, rng) -> dict:
     """Prediksi 1 hari: Markov orde-2 musiman vs orde-1 musiman vs klimatologi musiman (validasi silang per tahun)."""
     b2, b1, bc = [], [], []
-    for f, test in enumerate(blocks):
-        train = [b for i, b in enumerate(blocks) if i != f]
-        M = fit(s, months, train)
-        wet = np.isin(months, M["info"]["wet_months"]).astype(int)
-        n3 = np.zeros((2, R, R, R))  # [musim hari t, S_{t-1}, S_t, S_{t+1}]
-        for a, b in train:
-            for t in range(a + 1, b):
-                n3[wet[t], s[t - 1], s[t], s[t + 1]] += 1
-        P2 = (n3 + 0.5) / (n3 + 0.5).sum(axis=3, keepdims=True)
-        a, b = test
-        for t in range(a + 1, b):
-            y = np.zeros(R)
-            y[s[t + 1]] = 1.0
-            e = np.zeros(R)
-            e[s[t]] = 1.0
-            z = wet[t]
-            p2 = P2[z, s[t - 1], s[t]]
-            p1 = M["A"]["hujan" if z else "kemarau"] @ e
-            pc = M["clim_season"][z]
-            b2.append(float(((p2 - y) ** 2).sum()))
-            b1.append(float(((p1 - y) ** 2).sum()))
-            bc.append(float(((pc - y) ** 2).sum()))
-    b2, b1, bc = map(np.array, (b2, b1, bc))
+    for f, ((a, b), M) in enumerate(zip(blocks, models)):
+        wet = M["wet"]
+        t = np.concatenate([np.arange(a_ + 1, b_) for a_, b_ in blocks[:f] + blocks[f + 1 :]])
+        n3 = np.full((2, R, R, R), 0.5)  # [musim hari t, S_{t-1}, S_t, S_{t+1}], mulai dari 0,5 (smoothing)
+        np.add.at(n3, (wet[t], s[t - 1], s[t], s[t + 1]), 1)
+        P2 = n3 / n3.sum(axis=3, keepdims=True)
+        t = np.arange(a + 1, b)
+        z, y = wet[t], I[s[t + 1]]
+        A = np.stack([M["A"]["kemarau"], M["A"]["hujan"]])
+        b2.append(brier(P2[z, s[t - 1], s[t]], y))
+        b1.append(brier(A[z, :, s[t]], y))
+        bc.append(brier(M["clim_season"][z], y))
+    b2, b1, bc = map(np.concatenate, (b2, b1, bc))
     return {
-        "n": int(len(b2)), "brier_o2": float(b2.mean()), "brier_o1": float(b1.mean()), "brier_clim_musiman": float(bc.mean()),
+        "n": len(b2), "brier_o2": float(b2.mean()), "brier_o1": float(b1.mean()), "brier_clim_musiman": float(bc.mean()),
         "skill_o2_vs_clim": float(1 - b2.mean() / bc.mean()), "skill_o1_vs_clim": float(1 - b1.mean() / bc.mean()),
         "rel_gain_o2_vs_o1": float(1 - b2.mean() / b1.mean()),
         "rel_gain_ci": list(year_bootstrap_skill(b2, b1, [b - a - 1 for a, b in blocks], rng)),
@@ -255,45 +233,48 @@ def fit(s: np.ndarray, months: np.ndarray, blocks: list[tuple[int, int]]) -> dic
     info = wet_months_from(s, months, idx)
     wet = np.isin(months, info["wet_months"]).astype(int)
     tr = np.concatenate([np.arange(a, b) for a, b in blocks])  # hari asal t dengan t+1 di blok yang sama
-    C = {"global": count_matrix(s, tr), "hujan": count_matrix(s, tr[wet[tr] == 1]), "kemarau": count_matrix(s, tr[wet[tr] == 0])}
+    C = count_seasons(s, tr, wet)
     A = {k: to_column_stochastic(v) for k, v in C.items()}
     sp = {k: spectral(v) for k, v in A.items()}
     clim = np.bincount(s[idx], minlength=R) / len(idx)
-    clim_season = {z: np.bincount(s[idx][wet[idx] == z], minlength=R) / int((wet[idx] == z).sum()) for z in (0, 1)}
+    clim_season = np.array([np.bincount(s[idx][wet[idx] == z], minlength=R) / (wet[idx] == z).sum() for z in (0, 1)])
     return {"info": info, "wet": wet, "C": C, "A": A, "sp": sp, "clim": clim, "clim_season": clim_season}
 
 
 MODELS = ("markov", "markov_musiman", "persistensi", "klimatologi", "klimatologi_musiman")
 
 
-def evaluate(s: np.ndarray, months: np.ndarray, M: dict, test: tuple[int, int]) -> dict:
+def brier(p: np.ndarray, y: np.ndarray) -> np.ndarray:
+    return ((p - y) ** 2).sum(axis=1)
+
+
+def evaluate(s: np.ndarray, M: dict, test: tuple[int, int]) -> dict:
     """Prediksi k hari untuk hari asal t di blok uji dengan t+k masih di blok uji."""
     a, b = test
-    wet = np.isin(months, M["info"]["wet_months"]).astype(int)  # musim menurut data latih
-    res = {k: {m: {"brier": [], "hit": []} for m in MODELS} for k in range(1, KMAX + 1)}
-    for k in range(1, KMAX + 1):
-        Ag = power_diag(M["sp"]["global"], k)
-        Az = {1: power_diag(M["sp"]["hujan"], k), 0: power_diag(M["sp"]["kemarau"], k)}
-        for t in range(a, b - k + 1):
-            e = np.zeros(R)
-            e[s[t]] = 1.0
-            y = np.zeros(R)
-            y[s[t + k]] = 1.0
-            preds = {
-                "markov": Ag @ e,
-                "markov_musiman": Az[wet[t]] @ e,
-                "persistensi": e,
-                "klimatologi": M["clim"],
-                "klimatologi_musiman": M["clim_season"][wet[t]],
-            }
-            for m, p in preds.items():
-                res[k][m]["brier"].append(float(((p - y) ** 2).sum()))
-                res[k][m]["hit"].append(float(np.argmax(p) == s[t + k]))
-    return {k: {m: {q: np.array(v) for q, v in d.items()} for m, d in dm.items()} for k, dm in res.items()}
+    res = {}
+    for k in KS:
+        t = np.arange(a, b - k + 1)
+        now, target, z = s[t], s[t + k], M["wet"][t]  # musim menurut data latih
+        Az = np.stack([power_diag(M["sp"]["kemarau"], k), power_diag(M["sp"]["hujan"], k)])
+        preds = {  # satu baris per hari t; A^k e_j = kolom j dari A^k
+            "markov": power_diag(M["sp"]["global"], k).T[now],
+            "markov_musiman": Az[z, :, now],
+            "persistensi": I[now],
+            "klimatologi": M["clim"][None],
+            "klimatologi_musiman": M["clim_season"][z],
+        }
+        res[k] = {m: {"brier": brier(p, I[target]), "hit": p.argmax(axis=1) == target} for m, p in preds.items()}
+    return res
+
+
+def cross_validate(s: np.ndarray, months: np.ndarray, blocks: list[tuple[int, int]]) -> tuple[list[dict], list[dict]]:
+    """Tiap lipatan: latih di tahun-tahun lain, uji di satu tahun yang ditinggalkan."""
+    models = [fit(s, months, blocks[:f] + blocks[f + 1 :]) for f in range(len(blocks))]
+    return models, [evaluate(s, M, test) for M, test in zip(models, blocks)]
 
 
 def pool(evs: list[dict]) -> dict:
-    return {k: {m: {q: np.concatenate([e[k][m][q] for e in evs]) for q in ("brier", "hit")} for m in MODELS} for k in range(1, KMAX + 1)}
+    return {k: {m: {q: np.concatenate([e[k][m][q] for e in evs]) for q in ("brier", "hit")} for m in MODELS} for k in KS}
 
 
 def year_bootstrap_skill(b_model, b_ref, sizes, rng, nb=NB_SKILL):
@@ -386,7 +367,7 @@ def fig_convergence(A_g, sp_g, A_w, sp_w, A_d, sp_d):
 
 
 def fig_eval(ev, eval_out, n_folds):
-    ks = np.arange(1, KMAX + 1)
+    ks = np.array(KS)
     style = {
         "markov": (C_BLUE, "o", L("Markov (global)", "Markov (pooled)")),
         "markov_musiman": (C_AQUA, "s", L("Markov musiman", "Seasonal Markov")),
@@ -474,15 +455,12 @@ def main() -> None:
         }
 
     # ===== Validasi silang per tahun hidrologis =====
-    evs, fold_info = [], []
-    for f, test in enumerate(blocks):
-        train = [b for i, b in enumerate(blocks) if i != f]
-        M = fit(s, months, train)
-        ev_f = evaluate(s, months, M, test)
-        evs.append(ev_f)
+    models, evs = cross_validate(s, months, blocks)
+    fold_info = []
+    for f, (test, M, ev_f) in enumerate(zip(blocks, models, evs)):
         fi = {
             "test": [str(dates[test[0]]), str(dates[test[1]])],
-            "train": [[str(dates[a]), str(dates[b])] for a, b in train],
+            "train": [[str(dates[a]), str(dates[b])] for a, b in blocks[:f] + blocks[f + 1 :]],
             "n_test_days": test[1] - test[0] + 1,
             "wet_months_train": M["info"]["wet_months"],
             "lambda2": {k: lam2(M["sp"][k]) for k in M["sp"]},
@@ -491,7 +469,7 @@ def main() -> None:
             "skill_global_vs_clim_musiman": {},
             "brier": {},
         }
-        for k in range(1, KMAX + 1):
+        for k in KS:
             ref = ev_f[k]["klimatologi_musiman"]["brier"].mean()
             fi["skill_musiman_vs_clim_musiman"][k] = float(1 - ev_f[k]["markov_musiman"]["brier"].mean() / ref)
             fi["skill_global_vs_clim_musiman"][k] = float(1 - ev_f[k]["markov"]["brier"].mean() / ref)
@@ -500,7 +478,7 @@ def main() -> None:
     ev = pool(evs)
 
     eval_out = {}
-    for k in range(1, KMAX + 1):
+    for k in KS:
         sizes = [len(e[k]["markov"]["brier"]) for e in evs]  # pasangan per tahun uji
         row = {m: {"brier": float(ev[k][m]["brier"].mean()), "acc": float(ev[k][m]["hit"].mean())} for m in MODELS}
         ref_s = ev[k]["klimatologi_musiman"]["brier"]
@@ -514,7 +492,7 @@ def main() -> None:
         row["n_test"] = int(len(ev[k]["markov"]["brier"]))
         eval_out[k] = row
 
-    o2 = order2_eval(s, months, blocks, rng)
+    o2 = order2_eval(s, blocks, models, rng)
     bench = benchmark(A_g, sp_g)
     ci = {"global": mc_ci(C_g, rng), "hujan": mc_ci(C_w, rng), "kemarau": mc_ci(C_d, rng)}
     mix = {nm: mixing_steps(A, sp["pi"]) for nm, A, sp in (("global", A_g, sp_g), ("hujan", A_w, sp_w), ("kemarau", A_d, sp_d))}
@@ -535,7 +513,7 @@ def main() -> None:
         "bootstrap95": ci,
         "checks": {k: {a: (b if a != "eigenvalues" else None) for a, b in v.items()} for k, v in checks.items()},
         "second_order_test": second_order_lr(s),
-        "second_order_test_seasonal": {"hujan": second_order_lr_masked(s, season == 1), "kemarau": second_order_lr_masked(s, season == 0)},
+        "second_order_test_seasonal": {"hujan": second_order_lr(s, season == 1), "kemarau": second_order_lr(s, season == 0)},
         "order2_k1": o2,
         "evaluation": eval_out,
         "folds": fold_info,
@@ -562,7 +540,7 @@ def main() -> None:
         print(" ", fi["test"], "wet:", fi["wet_months_train"], "l2:", {k: round(v, 3) for k, v in fi["lambda2"].items()},
               "BSS musiman vs clim_musiman k=1,2,3,5,7:", [round(fi["skill_musiman_vs_clim_musiman"][k], 3) for k in (1, 2, 3, 5, 7)])
     print("\nGabungan: k | Brier [markov, musiman, persist, klim, klim_musiman] | acc | BSS vs klim_musiman: markov, musiman (CI) | n")
-    for k in range(1, KMAX + 1):
+    for k in KS:
         r = eval_out[k]
         print(k, [round(r[m]["brier"], 3) for m in MODELS], [round(r[m]["acc"], 3) for m in MODELS],
               "| g:", round(r["markov"]["skill_vs_clim_musiman"], 3), "| z:", round(r["markov_musiman"]["skill_vs_clim_musiman"], 3), np.round(r["markov_musiman"]["skill_clim_musiman_ci"], 3),
