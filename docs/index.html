@@ -451,7 +451,7 @@ function render() {
   const bound = traj.map((_, i) => C * lam2 ** i);
 
   const when = k === 0 ? "today" : k === 1 ? "tomorrow" : `in ${k} days`;
-  $("fc-title").textContent = `Forecast for ${when}`;
+  $("fc-title").textContent = k > 1 ? `Forecast ${when}` : `Forecast for ${when}`;
   $("fc-sub").textContent = `${SEASONS.find((s) => s[0] === st.season)[1]}, today ${D.states[j].toLowerCase()}.`;
   $("h-rain").textContent = pct(1 - x[0]);
   $("h-rain-l").textContent = `Chance of rain (≥1 mm) ${when}`;
