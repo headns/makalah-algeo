@@ -35,7 +35,7 @@ def main() -> None:
     A = {k: np.array(v) for k, v in res["A"].items()}
     out = {}
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 3.3), constrained_layout=True)
-    for ax, key, title in ((axs[0], "hujan", rm.L("(a) Musim hujan", "(a) Wet season")), (axs[1], "kemarau", rm.L("(b) Musim kemarau", "(b) Dry season"))):
+    for ax, key, title in ((axs[0], "hujan", "(a) Wet season"), (axs[1], "kemarau", "(b) Dry season")):
         sp = rm.spectral(A[key])
         pi, v2 = sp["pi"], np.real(sp["V"][:, 1])
         v2 = v2 / np.linalg.norm(v2)
@@ -47,14 +47,14 @@ def main() -> None:
         lxy = to_xy(line[ok])
         ax.fill(VERT[:, 0], VERT[:, 1], color="#f3f2ee", zorder=0)
         ax.plot(*np.vstack([VERT, VERT[:1]]).T, color="#52514e", lw=0.9, zorder=1)
-        ax.plot(lxy[:, 0], lxy[:, 1], ls="--", lw=1, color=rm.C_GRAY, zorder=2, label=rm.L(r"garis $\mathbf{v}_2$ melalui $\boldsymbol{\pi}$", r"line $\mathbf{v}_2$ through $\boldsymbol{\pi}$"))
+        ax.plot(lxy[:, 0], lxy[:, 1], ls="--", lw=1, color=rm.C_GRAY, zorder=2, label=r"line $\mathbf{v}_2$ through $\boldsymbol{\pi}$")
         out[key] = {"pi": pi.tolist(), "lambda": [float(abs(x)) for x in sp["w"]], "angles_deg": {}}
         for s in range(3):
             traj = np.array([np.linalg.matrix_power(A[key], k)[:, s] for k in range(8)])
             xy = to_xy(traj)
-            ax.plot(xy[:, 0], xy[:, 1], "-o", ms=3.2, lw=1.3, color=COLS[s], zorder=3, label=rm.L(f"mulai dari {rm.STATES[s]}", f"start from {rm.DISP[s].lower()}"))
+            ax.plot(xy[:, 0], xy[:, 1], "-o", ms=3.2, lw=1.3, color=COLS[s], zorder=3, label=f"start from {rm.STATES[s].lower()}")
             for k in (1, 2, 3, 4):
-                out[key]["angles_deg"][f"{rm.STATES[s]}_k{k}"] = angle_deg(traj[k] - pi, v2)
+                out[key]["angles_deg"][f"{rm.TICKS[s]}_k{k}"] = angle_deg(traj[k] - pi, v2)
         pxy = to_xy(pi)
         ax.plot(*pxy, marker="*", ms=11, color="#0b0b0b", zorder=4, label=r"$\boldsymbol{\pi}$")
         for name, v, off in zip(rm.TICKS, VERT, ((-10, -9), (10, -9), (0, 6))):

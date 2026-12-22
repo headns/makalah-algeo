@@ -2,7 +2,7 @@
 Seasonal Markov chain for the daily rainfall in Bandung.
 
 A is column stochastic: A[i, j] = P(tomorrow = i | today = j), so x_k = A^k x_0.
-Output: src/results_rain.json and figures/ (with PAPER_LANG=en: src/_en_check/ and figures/en/)
+Output: src/results_rain.json and figures/
 """
 
 from __future__ import annotations
@@ -25,31 +25,21 @@ from matplotlib.ticker import FuncFormatter
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "bandung_rain_daily.csv"
-EN = os.environ.get("PAPER_LANG", "id") == "en"
-FIG = ROOT / "figures" / ("en" if EN else "")
-OUT_DIR = Path(__file__).resolve().parent / ("_en_check" if EN else "")
-OUT_DIR.mkdir(exist_ok=True)
+FIG = ROOT / "figures"
+OUT_DIR = ROOT / "src"
 OUT_JSON = OUT_DIR / "results_rain.json"
-
-
-def L(idn: str, en: str) -> str:
-    return en if EN else idn
-
-
-DEC = "." if EN else ","
 
 SEED = 2123
 THRESH = (1.0, 10.0)  # mm/day
-STATES = ["Cerah", "Hujan Ringan", "Hujan Sedang-Lebat"]
-DISP = ["Clear", "Light rain", "Moderate\u2013heavy rain"] if EN else STATES
-TICKS = ["C", "L", "H"] if EN else ["C", "R", "L"]
+STATES = ["Clear", "Light rain", "Moderate\u2013heavy rain"]
+TICKS = ["C", "L", "H"]
 R = len(STATES)
 KMAX = 7
 KS = range(1, KMAX + 1)
 I = np.eye(R)  # row j = e_j
 NB_SKILL = 2000
 
-COMMA = FuncFormatter(lambda v, _: f"{v:g}".replace(".", DEC).replace("-", "\u2212"))
+MINUS = FuncFormatter(lambda v, _: f"{v:g}".replace("-", "\u2212"))
 C_BLUE, C_ORANGE, C_GRAY, C_AQUA = "#2a78d6", "#eb6834", "#6b6a66", "#1baf7a"
 
 plt.rcParams.update(
@@ -304,10 +294,10 @@ def heat(ax, M, title):
     ax.imshow(M, cmap="Blues", vmin=0, vmax=1)
     for i in range(R):
         for j in range(R):
-            ax.text(j, i, f"{M[i, j]:.2f}".replace(".", DEC), ha="center", va="center", fontsize=9, color="white" if M[i, j] > 0.55 else "#0b0b0b")
+            ax.text(j, i, f"{M[i, j]:.2f}", ha="center", va="center", fontsize=9, color="white" if M[i, j] > 0.55 else "#0b0b0b")
     ax.set_xticks(range(R), TICKS)
     ax.set_yticks(range(R), TICKS)
-    ax.set_xlabel(L("State hari ini (kolom $j$)", "Today's state (column $j$)"))
+    ax.set_xlabel("Today's state (column $j$)")
     ax.set_title(title, fontsize=9)
     ax.grid(False)
     for sp_ in ax.spines.values():
@@ -316,10 +306,10 @@ def heat(ax, M, title):
 
 def fig_matrices(A):
     fig, axs = plt.subplots(1, 3, figsize=(7.2, 2.5), constrained_layout=True)
-    heat(axs[0], A["global"], L("(a) Seluruh data", "(a) All data"))
-    heat(axs[1], A["hujan"], L("(b) Musim hujan", "(b) Wet season"))
-    heat(axs[2], A["kemarau"], L("(c) Musim kemarau", "(c) Dry season"))
-    axs[0].set_ylabel(L("State besok (baris $i$)", "Tomorrow's state (row $i$)"))
+    heat(axs[0], A["global"], "(a) All data")
+    heat(axs[1], A["hujan"], "(b) Wet season")
+    heat(axs[2], A["kemarau"], "(c) Dry season")
+    axs[0].set_ylabel("Tomorrow's state (row $i$)")
     fig.savefig(FIG / "rain_fig1_matriks_transisi.png")
     plt.close(fig)
 
@@ -330,18 +320,18 @@ def fig_convergence(A, sp):
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.7), constrained_layout=True)
     ax = axs[0]
     for i, c in enumerate((C_BLUE, C_ORANGE, C_AQUA)):
-        ax.semilogy(kk, dist["global"][:, i], marker="o", ms=3.5, lw=1.5, color=c, label=L(f"mulai dari {STATES[i]}", f"start from {DISP[i].lower()}"))
-    ax.semilogy(kk, lam2(sp["global"]) ** kk, ls="--", lw=1.2, color="#0b0b0b", zorder=5, label=L(r"acuan $|\lambda_2|^{k}$", r"reference $|\lambda_2|^{k}$"))
-    ax.set_ylabel(r"$\|\mathbf{x}_k-\boldsymbol{\pi}\|_2$")
-    ax.set_title(L("(a) Model seluruh data", "(a) Pooled model"), fontsize=9)
+        ax.semilogy(kk, dist["global"][:, i], marker="o", ms=3.5, lw=1.5, color=c, label=f"start from {STATES[i].lower()}")
+    ax.semilogy(kk, lam2(sp["global"]) ** kk, ls="--", lw=1.2, color="#0b0b0b", zorder=5, label=r"reference $|\lambda_2|^{k}$")
+    ax.set_ylabel(r"Euclidean distance $\|\mathbf{x}_k-\boldsymbol{\pi}\|_2$")
+    ax.set_title("(a) Pooled model", fontsize=9)
     ax = axs[1]
-    for m, c, lab in (("hujan", C_BLUE, L("musim hujan", "wet season")), ("kemarau", C_ORANGE, L("musim kemarau", "dry season"))):
-        ax.semilogy(kk, dist[m].max(axis=1), marker="o", ms=3.5, lw=1.5, color=c, label=f"{lab} ($|\\lambda_2|$={lam2(sp[m]):.3f})".replace(".", DEC))
-    ax.set_title(L("(b) Kasus terburuk per musim", "(b) Worst case per season"), fontsize=9)
+    for m, c, lab in (("hujan", C_BLUE, "wet season"), ("kemarau", C_ORANGE, "dry season")):
+        ax.semilogy(kk, dist[m].max(axis=1), marker="o", ms=3.5, lw=1.5, color=c, label=f"{lab} ($|\\lambda_2|$={lam2(sp[m]):.3f})")
+    ax.set_title("(b) Worst case per season", fontsize=9)
     for ax in axs:
         ax.set_ylim(1e-6, 2)
         ax.set_xticks(range(0, 16, 3))
-        ax.set_xlabel(L("$k$ (hari)", "$k$ (days)"))
+        ax.set_xlabel("Time ahead $k$ (days)")
         ax.legend(fontsize=7, frameon=False, loc="lower left")
     fig.savefig(FIG / "rain_fig2_konvergensi.png")
     plt.close(fig)
@@ -350,18 +340,18 @@ def fig_convergence(A, sp):
 def fig_eval(eval_out, n_folds):
     ks = np.array(KS)
     style = {
-        "markov": (C_BLUE, "o", L("Markov (global)", "Markov (pooled)")),
-        "markov_musiman": (C_AQUA, "s", L("Markov musiman", "Seasonal Markov")),
-        "persistensi": (C_ORANGE, "^", L("Persistensi", "Persistence")),
-        "klimatologi": (C_GRAY, "D", L("Klimatologi", "Climatology")),
-        "klimatologi_musiman": ("#8f8d86", "x", L("Klimatologi musiman", "Seasonal climatology")),
+        "markov": (C_BLUE, "o", "Markov (pooled)"),
+        "markov_musiman": (C_AQUA, "s", "Seasonal Markov"),
+        "persistensi": (C_ORANGE, "^", "Persistence"),
+        "klimatologi": (C_GRAY, "D", "Climatology"),
+        "klimatologi_musiman": ("#8f8d86", "x", "Seasonal climatology"),
     }
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.8), constrained_layout=True)
     for m, (c, mk, lab) in style.items():
         ls = "--" if m.startswith("klimatologi") else "-"
         axs[0].plot(ks, [eval_out[k][m]["brier"] for k in ks], color=c, marker=mk, ms=4, lw=1.5, ls=ls, label=lab)
-    axs[0].set_ylabel(L("Skor Brier (lebih kecil lebih baik)", "Brier score (smaller is better)"))
-    axs[0].set_title(L(f"(a) Skor Brier (gabungan {n_folds} lipatan)", f"(a) Brier score (pooled over {n_folds} folds)"), fontsize=9)
+    axs[0].set_ylabel("Brier score (smaller is better)")
+    axs[0].set_title(f"(a) Brier score (pooled over {n_folds} folds)", fontsize=9)
     axs[0].legend(fontsize=7, frameon=False, loc="center", bbox_to_anchor=(0.62, 0.55))
     for m in ("markov", "markov_musiman"):
         c, mk, lab = style[m]
@@ -370,13 +360,13 @@ def fig_eval(eval_out, n_folds):
         axs[1].fill_between(ks, lo, hi, color=c, alpha=0.18, lw=0)
         axs[1].plot(ks, sk, color=c, marker=mk, ms=4, lw=1.5, label=lab)
     axs[1].axhline(0, color="#0b0b0b", lw=0.8)
-    axs[1].set_ylabel(L("Skill vs klimatologi musiman", "Skill vs seasonal climatology"))
-    axs[1].set_title(L("(b) Skill dan selang 95%", "(b) Skill and 95% interval"), fontsize=9)
+    axs[1].set_ylabel("Skill vs seasonal climatology")
+    axs[1].set_title("(b) Skill and 95% interval", fontsize=9)
     axs[1].legend(fontsize=7, frameon=False, loc="upper right")
     for a in axs:
-        a.set_xlabel(L("Horizon prediksi $k$ (hari)", "Forecast horizon $k$ (days)"))
+        a.set_xlabel("Forecast horizon $k$ (days)")
         a.set_xticks(ks)
-        a.yaxis.set_major_formatter(COMMA)
+        a.yaxis.set_major_formatter(MINUS)
     fig.savefig(FIG / "rain_fig3_evaluasi.png")
     plt.close(fig)
 
@@ -389,12 +379,12 @@ def fig_monthly(info):
     ax.bar(ms, vals, color=cols, width=0.7)
     ax.axhline(100 * info["overall_wet_frac"], color=C_GRAY, lw=1, ls="--")
     # above the short Jul-Sep bars
-    ax.text(8, 100 * info["overall_wet_frac"] + 1.5, L("rerata", "mean"), ha="center", va="bottom", fontsize=7, color=C_GRAY,
+    ax.text(8, 100 * info["overall_wet_frac"] + 1.5, "mean", ha="center", va="bottom", fontsize=7, color=C_GRAY,
             bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.6})
     ax.set_xticks(ms, ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"])
-    ax.set_ylabel(L("Hari hujan (%)", "Rainy days (%)"))
-    ax.yaxis.set_major_formatter(COMMA)
-    ax.set_xlabel(L("Bulan", "Month"))
+    ax.set_ylabel("Rainy days (%)")
+    ax.yaxis.set_major_formatter(MINUS)
+    ax.set_xlabel("Month")
     fig.savefig(FIG / "rain_fig4_klimatologi_bulanan.png")
     plt.close(fig)
 

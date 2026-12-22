@@ -16,7 +16,7 @@ The second largest eigenvalue $\lambda_2$ tells us how fast today's weather is f
 
 **Interactive demo:** try it at [headns.pages.dev/projects/rainfall-markov/demo](https://headns.pages.dev/projects/rainfall-markov/demo/), or open [`docs/index.html`](docs/index.html) in your browser. Pick a season, today's weather, and how many days ahead you want to look. It shows the forecast, its path on the probability simplex, how fast it converges, and the diagonalization step by step.
 
-![Transition matrices](figures/en/rain_fig1_matriks_transisi.png)
+![Transition matrices](figures/rain_fig1_matriks_transisi.png)
 
 ## Main results
 
@@ -39,7 +39,7 @@ In short, today's weather in Bandung only helps to predict rain for about the ne
 | `src/export_web.py` | Writes `docs/data.js` for the demo |
 | `src/results_*.json` | The saved results |
 | `data/` | The downloaded data and its metadata |
-| `figures/en/` | The figures |
+| `figures/` | The figures |
 
 ## Running it
 
@@ -55,9 +55,7 @@ python -m venv .venv
 .venv/bin/python -I src/export_web.py
 ```
 
-This recalculates `src/results_*.json` and `docs/data.js`. The random seed is always 2123, so you should get the same results every time, except for the timing benchmark.
-
-To redraw the figures in `figures/en/`, run the first three scripts with `PAPER_LANG=en`. In that mode, the JSON files go to `src/_en_check/`, so the saved results don't change.
+This recalculates `src/results_*.json` and `docs/data.js`, and redraws `figures/`. The random seed is always 2123, so you should get the same results every time, except for the timing benchmark.
 
 ## Data
 

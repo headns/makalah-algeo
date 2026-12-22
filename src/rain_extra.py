@@ -114,20 +114,18 @@ LOCNAME = {"utara": "north", "timur": "east", "timurlaut": "northeast", "pusat":
 
 def fig_robust(thr, loc):
     cols = [rm.C_BLUE, rm.C_ORANGE, rm.C_AQUA, "#6250d6"]
-    loc = {name.split("_")[0]: r for name, r in loc.items()}
-    if rm.EN:
-        loc = {LOCNAME[name]: r for name, r in loc.items()}
+    loc = {LOCNAME[name.split("_")[0]]: r for name, r in loc.items()}
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.7), constrained_layout=True)
-    axs[0].set_title(rm.L("(a) Ambang diskritisasi (mm/hari)", "(a) Discretization thresholds (mm/day)"), fontsize=9)
-    axs[1].set_title(rm.L("(b) Lokasi titik kisi", "(b) Grid-point location"), fontsize=9)
+    axs[0].set_title("(a) Discretization thresholds (mm/day)", fontsize=9)
+    axs[1].set_title("(b) Grid-point location", fontsize=9)
     for ax, data in zip(axs, (thr, loc)):
         for (name, r), c, mk in zip(data.items(), cols, "os^D"):
             ax.plot(KS, [r["skill"][k]["markov_musiman"] for k in KS], color=c, marker=mk, ms=4, lw=1.5, label=name)
         ax.axhline(0, color="#0b0b0b", lw=0.8)
         ax.set_xticks(KS)
-        ax.set_xlabel(rm.L("Horizon prediksi $k$ (hari)", "Forecast horizon $k$ (days)"))
+        ax.set_xlabel("Forecast horizon $k$ (days)")
         ax.legend(fontsize=7, frameon=False, loc="upper right")
-    axs[0].set_ylabel(rm.L("Skill Markov musiman\nvs klimatologi musiman", "Seasonal Markov skill\nvs seasonal climatology"))
+    axs[0].set_ylabel("Seasonal Markov skill\nvs seasonal climatology")
     fig.savefig(rm.FIG / "rain_fig5_robustness.png")
     plt.close(fig)
 
