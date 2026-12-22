@@ -1,31 +1,45 @@
 # Will it rain in Bandung? A seasonal Markov chain
 
-Code for my IF2123 Linear and Geometric Algebra paper. Daily rainfall in Bandung (Dec 2001 to Nov 2026) is modeled as a three-state Markov chain, with one transition matrix for the wet season and one for the dry season:
+This is the code for my IF2123 Linear and Geometric Algebra paper. It models the daily rainfall in Bandung (my hometown) from December 2001 to November 2026 as a Markov chain with three states:
 
-- **C** clear, < 1 mm
-- **L** light rain, 1 to < 10 mm
-- **H** moderate to heavy rain, ≥ 10 mm
+- **C**: clear, under 1 mm
+- **L**: light rain, 1 to under 10 mm
+- **H**: moderate to heavy rain, 10 mm or more
 
-The forecast `k` days ahead is `x_k = A^k x_0`, computed by diagonalization, `A^k = P D^k P^-1`. The eigenvalues say how fast today's weather is forgotten, and the eigenvector for λ = 1 is the long-run (stationary) distribution.
+The wet season and the dry season each have their own transition matrix.
 
-**Interactive demo:** [headns.pages.dev/projects/rainfall-markov/demo](https://headns.pages.dev/projects/rainfall-markov/demo/), or open [`docs/index.html`](docs/index.html) in a browser. Pick a season, today's weather and a horizon, and it shows the forecast, the path on the probability simplex, the convergence rate and the eigen decomposition step by step.
+The forecast $k$ days ahead is $\mathbf{x}_k = A^k \mathbf{x}_0$, and $A^k$ is calculated with diagonalization:
+
+$$A^k = P D^k P^{-1}$$
+
+The second largest eigenvalue $\lambda_2$ tells us how fast today's weather is forgotten. The eigenvector for $\lambda = 1$ is the stationary distribution $\boldsymbol{\pi}$, which is the long-run weather pattern.
+
+**Interactive demo:** try it at [headns.pages.dev/projects/rainfall-markov/demo](https://headns.pages.dev/projects/rainfall-markov/demo/), or open [`docs/index.html`](docs/index.html) in your browser. Pick a season, today's weather, and how many days ahead you want to look. It shows the forecast, its path on the probability simplex, how fast it converges, and the diagonalization step by step.
 
 ![Transition matrices](figures/en/rain_fig1_matriks_transisi.png)
+
+## Main results
+
+In short, today's weather in Bandung only helps to predict rain for about the next four days. After that, knowing the season is practically all that matters.
+
+- In the long run, 6.6% of days are clear in the wet season and 39.7% in the dry season.
+- $\lambda_2$ is about 0.43 in the wet season and 0.55 in the dry season, so today's weather is forgotten faster in the wet season. Its effect is practically gone after 6 to 9 days.
+- Compared to seasonal climatology, the Brier skill is 13.0% for tomorrow and drops below 1% starting from day 5.
 
 ## What's in here
 
 | Path | What it does |
 | --- | --- |
-| `src/fetch_rain.py` | Downloads daily precipitation for central Bandung from the Open-Meteo archive |
-| `src/fetch_rain_points.py` | Same for the three other ERA5 cells around the city (north, east, northeast) |
-| `src/rain_markov.py` | Transition matrices, eigenvalues and eigenvectors, stationary distributions, leave-one-year-out cross-validation, order test, timing benchmark |
-| `src/rain_extra.py` | Robustness checks (thresholds, locations, sub-periods) and the analytic 3×3 eigen solution |
-| `src/rain_geometry.py` | Trajectories on the probability simplex |
-| `src/rain_yearboot.py` | Year-block bootstrap intervals for π and \|λ₂\| |
+| `src/fetch_rain.py` | Downloads the daily rainfall for the center of Bandung from Open-Meteo |
+| `src/fetch_rain_points.py` | Does the same for three other ERA5 cells around the city (north, east, northeast) |
+| `src/rain_markov.py` | Calculates the transition matrices, eigenvalues, eigenvectors, and stationary distributions, then runs the cross-validation, order test, and timing benchmark |
+| `src/rain_extra.py` | Tests other thresholds, locations, and periods, and solves the $3 \times 3$ eigenproblem analytically |
+| `src/rain_geometry.py` | Calculates the paths on the probability simplex |
+| `src/rain_yearboot.py` | Calculates the confidence intervals of $\boldsymbol{\pi}$ and $\lvert\lambda_2\rvert$ by resampling whole years |
 | `src/export_web.py` | Writes `docs/data.js` for the demo |
-| `src/results_*.json` | Saved results |
-| `data/` | The downloaded data and download metadata |
-| `figures/en/` | Figures |
+| `src/results_*.json` | The saved results |
+| `data/` | The downloaded data and its metadata |
+| `figures/en/` | The figures |
 
 ## Running it
 
@@ -39,14 +53,12 @@ python -m venv .venv
 .venv/bin/python -I src/export_web.py
 ```
 
-These recompute `src/results_*.json` and `docs/data.js`. The seed is fixed (2123), so everything except the timing benchmark comes out the same. To redraw the figures in `figures/en/`, run the first three scripts with `PAPER_LANG=en` (in that mode the JSON goes to `src/_en_check/` and the saved results are left alone).
+This recalculates `src/results_*.json` and `docs/data.js`. The random seed is always 2123, so you should get the same results every time, except for the timing benchmark.
 
-## Main results
-
-- Clear days make up 6.6% of the long run in the wet season and 39.7% in the dry season.
-- The second eigenvalue is about 0.43 (wet) and 0.55 (dry), so today's weather is forgotten faster in the wet season, and its influence is practically gone after 6 to 9 days.
-- Compared with seasonal climatology, the Brier skill is 13.0% for tomorrow and drops below 1% from day 5.
+To redraw the figures in `figures/en/`, run the first three scripts with `PAPER_LANG=en`. In that mode, the JSON files go to `src/_en_check/`, so the saved results don't change.
 
 ## Data
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), from the ERA5 reanalysis (Copernicus/ECMWF). Values are averages over 0.25° grid cells, not station observations. The download scripts set `models=era5` explicitly: the default Open-Meteo series switches from ERA5 to ECMWF IFS in January 2017 here, which would mix two models in one record.
+The weather data is provided by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) from the ERA5 reanalysis by Copernicus/ECMWF. The values are averages over 0.25° grid cells, not station observations.
+
+The download scripts set `models=era5` explicitly. At this location, the default Open-Meteo data switches from ERA5 to ECMWF IFS in January 2017, which would mix two different models in one series.
