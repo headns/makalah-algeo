@@ -1,6 +1,6 @@
 # Will it rain in Bandung? A seasonal Markov chain
 
-This is the code for my IF2123 Linear and Geometric Algebra paper. It models the daily rainfall in Bandung (my hometown) from December 2001 to November 2026 as a Markov chain with three states:
+The code for my IF2123 Aljabar Linier dan Geometri paper. It models the daily rainfall in Bandung from December 2001 to November 2026 as a Markov chain with three states:
 
 - **C**: clear, under 1 mm
 - **L**: light rain, 1 to under 10 mm
