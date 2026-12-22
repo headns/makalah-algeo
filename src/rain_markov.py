@@ -156,12 +156,13 @@ def lam2(sp: dict) -> float:
     return float(abs(sp["w"][1]))
 
 
+def dist_pi(A: np.ndarray, pi: np.ndarray, k: int) -> np.ndarray:
+    """Jarak ||A^k e_i - pi|| untuk tiap keadaan awal i."""
+    return np.linalg.norm(np.linalg.matrix_power(A, k) - pi[:, None], axis=0)
+
+
 def mixing_steps(A: np.ndarray, pi: np.ndarray, eps=0.01, kmax=500) -> int:
-    for k in range(1, kmax):
-        Ak = np.linalg.matrix_power(A, k)
-        if max(np.linalg.norm(Ak[:, i] - pi) for i in range(R)) < eps:
-            return k
-    return kmax
+    return next((k for k in range(1, kmax) if dist_pi(A, pi, k).max() < eps), kmax)
 
 
 def pi_lam2(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -327,48 +328,40 @@ def heat(ax, M, title):
         sp_.set_visible(False)
 
 
-def fig_matrices(A_g, A_w, A_d):
+def fig_matrices(A):
     fig, axs = plt.subplots(1, 3, figsize=(7.2, 2.5), constrained_layout=True)
-    heat(axs[0], A_g, L("(a) Seluruh data", "(a) All data"))
-    heat(axs[1], A_w, L("(b) Musim hujan", "(b) Wet season"))
-    heat(axs[2], A_d, L("(c) Musim kemarau", "(c) Dry season"))
+    heat(axs[0], A["global"], L("(a) Seluruh data", "(a) All data"))
+    heat(axs[1], A["hujan"], L("(b) Musim hujan", "(b) Wet season"))
+    heat(axs[2], A["kemarau"], L("(c) Musim kemarau", "(c) Dry season"))
     axs[0].set_ylabel(L("State besok (baris $i$)", "Tomorrow's state (row $i$)"))
     fig.savefig(FIG / "rain_fig1_matriks_transisi.png")
     plt.close(fig)
 
 
-def dist_curve(A, pi, i, kmax=30):
-    return [np.linalg.norm(np.linalg.matrix_power(A, k)[:, i] - pi) for k in range(kmax + 1)]
-
-
-def fig_convergence(A_g, sp_g, A_w, sp_w, A_d, sp_d):
+def fig_convergence(A, sp):
     kk = np.arange(0, 16)
+    dist = {m: np.array([dist_pi(A[m], sp[m]["pi"], k) for k in kk]) for m in A}
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.7), constrained_layout=True)
-    cols = [C_BLUE, C_ORANGE, C_AQUA]
     ax = axs[0]
-    for i in range(R):
-        ax.semilogy(kk, dist_curve(A_g, sp_g["pi"], i, 15), marker="o", ms=3.5, lw=1.5, color=cols[i], label=L(f"mulai dari {STATES[i]}", f"start from {DISP[i].lower()}"))
-    ax.semilogy(kk, lam2(sp_g) ** kk, ls="--", lw=1.2, color="#0b0b0b", zorder=5, label=L(r"acuan $|\lambda_2|^{k}$", r"reference $|\lambda_2|^{k}$"))
-    ax.set_ylim(1e-6, 2)
-    ax.set_xticks(range(0, 16, 3))
-    ax.set_xlabel(L("$k$ (hari)", "$k$ (days)"))
+    for i, c in enumerate((C_BLUE, C_ORANGE, C_AQUA)):
+        ax.semilogy(kk, dist["global"][:, i], marker="o", ms=3.5, lw=1.5, color=c, label=L(f"mulai dari {STATES[i]}", f"start from {DISP[i].lower()}"))
+    ax.semilogy(kk, lam2(sp["global"]) ** kk, ls="--", lw=1.2, color="#0b0b0b", zorder=5, label=L(r"acuan $|\lambda_2|^{k}$", r"reference $|\lambda_2|^{k}$"))
     ax.set_ylabel(r"$\|\mathbf{x}_k-\boldsymbol{\pi}\|_2$")
     ax.set_title(L("(a) Model seluruh data", "(a) Pooled model"), fontsize=9)
-    ax.legend(fontsize=7, frameon=False, loc="lower left")
     ax = axs[1]
-    for A, sp, c, lab in ((A_w, sp_w, C_BLUE, L("musim hujan", "wet season")), (A_d, sp_d, C_ORANGE, L("musim kemarau", "dry season"))):
-        worst = [max(np.linalg.norm(np.linalg.matrix_power(A, k)[:, i] - sp["pi"]) for i in range(R)) for k in kk]
-        ax.semilogy(kk, worst, marker="o", ms=3.5, lw=1.5, color=c, label=f"{lab} ($|\\lambda_2|$={lam2(sp):.3f})".replace(".", DEC))
-    ax.set_ylim(1e-6, 2)
-    ax.set_xticks(range(0, 16, 3))
-    ax.set_xlabel(L("$k$ (hari)", "$k$ (days)"))
+    for m, c, lab in (("hujan", C_BLUE, L("musim hujan", "wet season")), ("kemarau", C_ORANGE, L("musim kemarau", "dry season"))):
+        ax.semilogy(kk, dist[m].max(axis=1), marker="o", ms=3.5, lw=1.5, color=c, label=f"{lab} ($|\\lambda_2|$={lam2(sp[m]):.3f})".replace(".", DEC))
     ax.set_title(L("(b) Kasus terburuk per musim", "(b) Worst case per season"), fontsize=9)
-    ax.legend(fontsize=7, frameon=False, loc="lower left")
+    for ax in axs:
+        ax.set_ylim(1e-6, 2)
+        ax.set_xticks(range(0, 16, 3))
+        ax.set_xlabel(L("$k$ (hari)", "$k$ (days)"))
+        ax.legend(fontsize=7, frameon=False, loc="lower left")
     fig.savefig(FIG / "rain_fig2_konvergensi.png")
     plt.close(fig)
 
 
-def fig_eval(ev, eval_out, n_folds):
+def fig_eval(eval_out, n_folds):
     ks = np.array(KS)
     style = {
         "markov": (C_BLUE, "o", L("Markov (global)", "Markov (pooled)")),
@@ -380,17 +373,14 @@ def fig_eval(ev, eval_out, n_folds):
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.8), constrained_layout=True)
     for m, (c, mk, lab) in style.items():
         ls = "--" if m.startswith("klimatologi") else "-"
-        axs[0].plot(ks, [ev[k][m]["brier"].mean() for k in ks], color=c, marker=mk, ms=4, lw=1.5, ls=ls, label=lab)
-    axs[0].yaxis.set_major_formatter(COMMA)
-    axs[1].yaxis.set_major_formatter(COMMA)
+        axs[0].plot(ks, [eval_out[k][m]["brier"] for k in ks], color=c, marker=mk, ms=4, lw=1.5, ls=ls, label=lab)
     axs[0].set_ylabel(L("Skor Brier (lebih kecil lebih baik)", "Brier score (smaller is better)"))
     axs[0].set_title(L(f"(a) Skor Brier (gabungan {n_folds} lipatan)", f"(a) Brier score (pooled over {n_folds} folds)"), fontsize=9)
     axs[0].legend(fontsize=7, frameon=False, loc="center", bbox_to_anchor=(0.62, 0.55))
     for m in ("markov", "markov_musiman"):
         c, mk, lab = style[m]
-        sk = np.array([eval_out[k][m]["skill_vs_clim_musiman"] for k in ks])
-        lo = np.array([eval_out[k][m]["skill_clim_musiman_ci"][0] for k in ks])
-        hi = np.array([eval_out[k][m]["skill_clim_musiman_ci"][1] for k in ks])
+        sk = [eval_out[k][m]["skill_vs_clim_musiman"] for k in ks]
+        lo, hi = np.array([eval_out[k][m]["skill_clim_musiman_ci"] for k in ks]).T
         axs[1].fill_between(ks, lo, hi, color=c, alpha=0.18, lw=0)
         axs[1].plot(ks, sk, color=c, marker=mk, ms=4, lw=1.5, label=lab)
     axs[1].axhline(0, color="#0b0b0b", lw=0.8)
@@ -400,6 +390,7 @@ def fig_eval(ev, eval_out, n_folds):
     for a in axs:
         a.set_xlabel(L("Horizon prediksi $k$ (hari)", "Forecast horizon $k$ (days)"))
         a.set_xticks(ks)
+        a.yaxis.set_major_formatter(COMMA)
     fig.savefig(FIG / "rain_fig3_evaluasi.png")
     plt.close(fig)
 
@@ -436,24 +427,23 @@ def main() -> None:
     M_all = fit(s, months, [(0, n - 1)])
     sinfo = M_all["info"]
     season = M_all["wet"]
-    C_g, C_w, C_d = M_all["C"]["global"], M_all["C"]["hujan"], M_all["C"]["kemarau"]
-    A_g, A_w, A_d = M_all["A"]["global"], M_all["A"]["hujan"], M_all["A"]["kemarau"]
-    sp_g, sp_w, sp_d = M_all["sp"]["global"], M_all["sp"]["hujan"], M_all["sp"]["kemarau"]
+    C, A, sp = M_all["C"], M_all["A"], M_all["sp"]  # kunci: global, hujan, kemarau
 
     checks = {}
-    for name, A, sp in (("global", A_g, sp_g), ("hujan", A_w, sp_w), ("kemarau", A_d, sp_d)):
-        err_diag = max(float(np.abs(power_diag(sp, k) - np.linalg.matrix_power(A, k)).max()) for k in (1, 2, 7, 30))
-        far = np.linalg.matrix_power(A, 2000)
-        checks[name] = {
-            "col_sum_err": float(np.abs(A.sum(axis=0) - 1).max()),
-            "eigenvalues": [complex(x) for x in sp["w"]],
-            "lambda1_err": float(abs(sp["w"][0] - 1)),
-            "pi_residual": float(np.abs(A @ sp["pi"] - sp["pi"]).max()),
-            "pi_vs_A2000_err": float(np.abs(far - sp["pi"][:, None]).max()),
+    for m in A:
+        w, pi = sp[m]["w"], sp[m]["pi"]
+        err_diag = max(float(np.abs(power_diag(sp[m], k) - np.linalg.matrix_power(A[m], k)).max()) for k in (1, 2, 7, 30))
+        far = np.linalg.matrix_power(A[m], 2000)
+        checks[m] = {
+            "col_sum_err": float(np.abs(A[m].sum(axis=0) - 1).max()),
+            "eigenvalues": None,  # nilainya ada di results["eigenvalues"]
+            "lambda1_err": float(abs(w[0] - 1)),
+            "pi_residual": float(np.abs(A[m] @ pi - pi).max()),
+            "pi_vs_A2000_err": float(np.abs(far - pi[:, None]).max()),
             "diag_vs_matrix_power_err": err_diag,
-            "cond_P": sp["cond"],
-            "distinct_eigs": bool(len({round(abs(x), 9) for x in sp["w"]}) == R),
-            "has_complex": bool(np.abs(sp["w"].imag).max() > 1e-12),
+            "cond_P": sp[m]["cond"],
+            "distinct_eigs": len({round(abs(x), 9) for x in w}) == R,
+            "has_complex": bool(np.abs(w.imag).max() > 1e-12),
         }
 
     # ===== Validasi silang per tahun hidrologis =====
@@ -495,9 +485,9 @@ def main() -> None:
         eval_out[k] = row
 
     o2 = order2_eval(s, blocks, models, rng)
-    bench = benchmark(A_g, sp_g)
-    ci = {"global": mc_ci(C_g, rng), "hujan": mc_ci(C_w, rng), "kemarau": mc_ci(C_d, rng)}
-    mix = {nm: mixing_steps(A, sp["pi"]) for nm, A, sp in (("global", A_g, sp_g), ("hujan", A_w, sp_w), ("kemarau", A_d, sp_d))}
+    bench = benchmark(A["global"], sp["global"])
+    ci = {m: mc_ci(C[m], rng) for m in C}
+    mix = {m: mixing_steps(A[m], sp[m]["pi"]) for m in A}
 
     results = {
         "config": {"n_days": n, "thresholds_mm": THRESH, "seed": SEED, "skill_ci": f"bootstrap blok-tahun, {NB_SKILL} replikasi",
@@ -505,15 +495,15 @@ def main() -> None:
                    "folds": [{"start": str(dates[a]), "end": str(dates[b]), "days": b - a + 1} for a, b in blocks]},
         "rain_summary": rain_summary(mm, s, blocks),
         "state_counts_all": np.bincount(s, minlength=R).tolist(),
-        "season": {"wet_months": sinfo["wet_months"], "overall_wet_frac": sinfo["overall_wet_frac"], "monthly_wet_frac": sinfo["monthly_wet_frac"], "days_wet_season": int(season.sum()), "days_dry_season": int((1 - season).sum())},
-        "counts": {"global": C_g.tolist(), "hujan": C_w.tolist(), "kemarau": C_d.tolist()},
-        "A": {"global": A_g.tolist(), "hujan": A_w.tolist(), "kemarau": A_d.tolist()},
-        "pi": {"global": sp_g["pi"].tolist(), "hujan": sp_w["pi"].tolist(), "kemarau": sp_d["pi"].tolist(), "klimatologi": M_all["clim"].tolist()},
-        "lambda2_abs": {"global": lam2(sp_g), "hujan": lam2(sp_w), "kemarau": lam2(sp_d)},
-        "eigenvalues": {k: [[float(x.real), float(x.imag)] for x in checks[k]["eigenvalues"]] for k in checks},
+        "season": {**sinfo, "days_wet_season": int(season.sum()), "days_dry_season": int((1 - season).sum())},
+        "counts": {m: C[m].tolist() for m in C},
+        "A": {m: A[m].tolist() for m in A},
+        "pi": {**{m: sp[m]["pi"].tolist() for m in sp}, "klimatologi": M_all["clim"].tolist()},
+        "lambda2_abs": {m: lam2(sp[m]) for m in sp},
+        "eigenvalues": {m: [[float(x.real), float(x.imag)] for x in sp[m]["w"]] for m in sp},
         "mixing_steps_eps001": mix,
         "bootstrap95": ci,
-        "checks": {k: {a: (b if a != "eigenvalues" else None) for a, b in v.items()} for k, v in checks.items()},
+        "checks": checks,
         "second_order_test": second_order_lr(s),
         "second_order_test_seasonal": {"hujan": second_order_lr(s, season == 1), "kemarau": second_order_lr(s, season == 0)},
         "order2_k1": o2,
@@ -523,17 +513,17 @@ def main() -> None:
     }
     OUT_JSON.write_text(json.dumps(results, indent=2, default=float))
 
-    fig_matrices(A_g, A_w, A_d)
-    fig_convergence(A_g, sp_g, A_w, sp_w, A_d, sp_d)
-    fig_eval(ev, eval_out, len(blocks))
+    fig_matrices(A)
+    fig_convergence(A, sp)
+    fig_eval(eval_out, len(blocks))
     fig_monthly(sinfo)
 
     # ---- Ringkasan terminal
     np.set_printoptions(precision=4, suppress=True)
     print(f"n={n}; lipatan:", [(str(dates[a]), str(dates[b])) for a, b in blocks])
     print("state counts (all):", results["state_counts_all"], "| wet months (all):", sinfo["wet_months"], "| wet days:", int(season.sum()), "dry days:", int((1 - season).sum()))
-    for nm, A, sp in (("global", A_g, sp_g), ("hujan", A_w, sp_w), ("kemarau", A_d, sp_d)):
-        print(f"\n[{nm}] A=\n{A}\n eig={np.round(sp['w'], 4)}  pi={sp['pi']}  |l2|={lam2(sp):.4f}  mix={mix[nm]}  cond(P)={sp['cond']:.2f}")
+    for nm in A:
+        print(f"\n[{nm}] A=\n{A[nm]}\n eig={np.round(sp[nm]['w'], 4)}  pi={sp[nm]['pi']}  |l2|={lam2(sp[nm]):.4f}  mix={mix[nm]}  cond(P)={sp[nm]['cond']:.2f}")
         print("  CI:", {a: round(b, 3) for a, b in ci[nm].items() if a.startswith("lam")}, "pi:", np.round(ci[nm]["pi_lo"], 3), np.round(ci[nm]["pi_hi"], 3))
         print("  checks:", {a: b for a, b in checks[nm].items() if a != "eigenvalues"})
     print("\n2nd-order LR:", results["second_order_test"], results["second_order_test_seasonal"], "\nOrde-2 k=1:", o2)
