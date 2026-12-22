@@ -79,9 +79,9 @@ plt.rcParams.update(
 # --------------------------------------------------------------------------
 # Data & diskritisasi
 # --------------------------------------------------------------------------
-def load() -> tuple[list[date], np.ndarray]:
+def load(path: Path = DATA) -> tuple[list[date], np.ndarray]:
     dates, mm = [], []
-    with DATA.open() as f:
+    with path.open() as f:
         for r in csv.DictReader(f):
             dates.append(date.fromisoformat(r["date"]))
             mm.append(float(r["precip_mm"]))

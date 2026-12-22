@@ -11,10 +11,8 @@ Keluaran: src/results_rain_extra.json, figures/rain_fig5_robustness.png
 
 from __future__ import annotations
 
-import csv
 import json
 import sys
-from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # perlu karena dijalankan dengan python -I
@@ -36,28 +34,18 @@ LOCATIONS = {
 THRESHOLD_SETS = {"0.5/5": (0.5, 5.0), "1/10": (1.0, 10.0), "2/20": (2.0, 20.0)}
 
 
-def load_csv(path: Path) -> tuple[list[date], np.ndarray]:
-    d, m = [], []
-    with path.open() as f:
-        for r in csv.DictReader(f):
-            d.append(date.fromisoformat(r["date"]))
-            m.append(float(r["precip_mm"]))
-    return d, np.array(m)
-
-
 # --------------------------------------------------------------------------
 # 1 & 2. Pipeline validasi silang untuk satu deret
 # --------------------------------------------------------------------------
 def analyse(dates, mm, thresholds, rng) -> dict:
     s = np.digitize(mm, thresholds)
     months = np.array([d.month for d in dates])
-    n = len(s)
     blocks = rm.hydro_blocks(dates)
-    M_all = rm.fit(s, months, [(0, n - 1)])
+    M_all = rm.fit(s, months, [(0, len(s) - 1)])
     _, evs = rm.cross_validate(s, months, blocks)
     ev = rm.pool(evs)
     out = {
-        "state_share": (np.bincount(s, minlength=rm.R) / n).tolist(),
+        "state_share": (np.bincount(s, minlength=rm.R) / len(s)).tolist(),
         "wet_months": M_all["info"]["wet_months"],
         "pi": {k: M_all["sp"][k]["pi"].tolist() for k in M_all["sp"]},
         "lambda2": {k: rm.lam2(M_all["sp"][k]) for k in M_all["sp"]},
@@ -65,12 +53,10 @@ def analyse(dates, mm, thresholds, rng) -> dict:
         "skill": {},
     }
     for k in KS:
-        ref = ev[k]["klimatologi_musiman"]["brier"]
-        row = {}
-        for m in ("markov", "markov_musiman"):
-            row[m] = float(1 - ev[k][m]["brier"].mean() / ref.mean())
-        lo, hi = rm.year_bootstrap_skill(ev[k]["markov_musiman"]["brier"], ref, [len(e[k]["markov"]["brier"]) for e in evs], rng)
-        row["markov_musiman_ci"] = [lo, hi]
+        b = {m: ev[k][m]["brier"] for m in ("markov", "markov_musiman", "klimatologi_musiman")}
+        ref = b["klimatologi_musiman"]
+        row = {m: float(1 - b[m].mean() / ref.mean()) for m in ("markov", "markov_musiman")}
+        row["markov_musiman_ci"] = list(rm.year_bootstrap_skill(b["markov_musiman"], ref, [len(e[k]["markov"]["brier"]) for e in evs], rng))
         out["skill"][k] = row
     return out
 
@@ -110,9 +96,8 @@ def analytic_eig(A: np.ndarray) -> dict:
         vecs.append(v)
     P = np.column_stack(vecs)
     Pinv = np.linalg.inv(P)
-    num_w, _ = np.linalg.eig(A)
-    num_w = np.sort(np.real(num_w))[::-1]
     sp = rm.spectral(A)
+    num_w = np.sort(np.real(sp["w"]))[::-1]
     x0 = np.array([0.0, 0.0, 1.0])  # mulai dari Hujan Sedang-Lebat
     coef = Pinv @ x0
     k = 3
@@ -134,21 +119,23 @@ def analytic_eig(A: np.ndarray) -> dict:
 
 
 # --------------------------------------------------------------------------
-LOCNAME = {"utara": "north", "timur": "east", "selatan": "south", "timurlaut": "northeast", "pusat": "center"}
+LOCNAME = {"utara": "north", "timur": "east", "timurlaut": "northeast", "pusat": "center"}
 
 
 def fig_robust(thr, loc):
-    ks = np.array(list(KS))
-    cols = ["#2a78d6", "#eb6834", "#1baf7a", "#6250d6"]
-    mks = ["o", "s", "^", "D"]
+    cols = [rm.C_BLUE, rm.C_ORANGE, rm.C_AQUA, "#6250d6"]
+    loc = {name.split("_")[0]: r for name, r in loc.items()}
+    if rm.EN:
+        loc = {LOCNAME[name]: r for name, r in loc.items()}
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.7), constrained_layout=True)
-    for ax, data, title, lab in ((axs[0], thr, rm.L("(a) Ambang diskritisasi (mm/hari)", "(a) Discretization thresholds (mm/day)"), lambda x: x), (axs[1], loc, rm.L("(b) Lokasi titik kisi", "(b) Grid-point location"), lambda x: LOCNAME.get(x.split("_")[0], x.split("_")[0]) if rm.EN else x.split("_")[0])):
-        for (name, r), c, mk in zip(data.items(), cols, mks):
-            ax.plot(ks, [r["skill"][k]["markov_musiman"] for k in KS], color=c, marker=mk, ms=4, lw=1.5, label=lab(name))
+    axs[0].set_title(rm.L("(a) Ambang diskritisasi (mm/hari)", "(a) Discretization thresholds (mm/day)"), fontsize=9)
+    axs[1].set_title(rm.L("(b) Lokasi titik kisi", "(b) Grid-point location"), fontsize=9)
+    for ax, data in zip(axs, (thr, loc)):
+        for (name, r), c, mk in zip(data.items(), cols, "os^D"):
+            ax.plot(KS, [r["skill"][k]["markov_musiman"] for k in KS], color=c, marker=mk, ms=4, lw=1.5, label=name)
         ax.axhline(0, color="#0b0b0b", lw=0.8)
-        ax.set_xticks(ks)
+        ax.set_xticks(KS)
         ax.set_xlabel(rm.L("Horizon prediksi $k$ (hari)", "Forecast horizon $k$ (days)"))
-        ax.set_title(title, fontsize=9)
         ax.legend(fontsize=7, frameon=False, loc="upper right")
     axs[0].set_ylabel(rm.L("Skill Markov musiman\nvs klimatologi musiman", "Seasonal Markov skill\nvs seasonal climatology"))
     fig.savefig(rm.FIG / "rain_fig5_robustness.png")
@@ -157,12 +144,12 @@ def fig_robust(thr, loc):
 
 def main() -> None:
     rng = np.random.default_rng(rm.SEED + 1)
-    dates, mm0 = load_csv(LOCATIONS["pusat_alun2"])
+    dates, mm0 = rm.load()
 
     thr = {name: analyse(dates, mm0, t, rng) for name, t in THRESHOLD_SETS.items()}
     loc = {}
     for name, path in LOCATIONS.items():
-        d, mm = load_csv(path)
+        d, mm = rm.load(path)
         assert d == dates
         loc[name] = analyse(d, mm, rm.THRESH, rng)
 
@@ -173,30 +160,25 @@ def main() -> None:
         periods[name] = analyse(dates[i0 : i1 + 1], mm0[i0 : i1 + 1], rm.THRESH, rng)
         periods[name].update({"start": str(dates[i0]), "end": str(dates[i1]), "n_years": b - a})
 
-    main_res = json.load(open(rm.OUT_JSON))
+    main_res = json.loads(rm.OUT_JSON.read_text())
     consist = {
         "skill_k1_main_json": main_res["evaluation"]["1"]["markov_musiman"]["skill_vs_clim_musiman"],
         "skill_k1_rerun": thr["1/10"]["skill"][1]["markov_musiman"],
     }
 
-    mats = {k: np.array(v) for k, v in main_res["A"].items()}
-    eig = {k: analytic_eig(A) for k, A in mats.items()}
+    eig = {k: analytic_eig(np.array(A)) for k, A in main_res["A"].items()}
 
     OUT.write_text(json.dumps({"threshold_sensitivity": thr, "location_replication": loc, "period_analysis": periods, "consistency_with_main": consist, "analytic_eigen": eig}, indent=2, default=float))
     fig_robust(thr, loc)
 
     np.set_printoptions(precision=4, suppress=True)
     print("konsistensi dgn hasil utama:", consist)
-    print("\n== Sensitivitas ambang ==")
-    for name, r in thr.items():
-        print(name, "share:", np.round(r["state_share"], 3), "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_kemarau:", np.round(r["pi"]["kemarau"], 3), "pi_hujan:", np.round(r["pi"]["hujan"], 3))
-        print("   skill_musiman k=1..7:", [round(r["skill"][k]["markov_musiman"], 3) for k in KS], "CI k=1:", np.round(r["skill"][1]["markov_musiman_ci"], 3), "CI k=3:", np.round(r["skill"][3]["markov_musiman_ci"], 3), "CI k=5:", np.round(r["skill"][5]["markov_musiman_ci"], 3), "fold k1:", np.round(r["fold_skill_k1"], 3))
-        print("   skill_global k=1..7:", [round(r["skill"][k]["markov"], 3) for k in KS])
-    print("\n== Lokasi ==")
-    for name, r in loc.items():
-        print(name, "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_kemarau:", np.round(r["pi"]["kemarau"], 3), "pi_hujan:", np.round(r["pi"]["hujan"], 3))
-        print("   skill_musiman k=1..7:", [round(r["skill"][k]["markov_musiman"], 3) for k in KS], "CI k=1:", np.round(r["skill"][1]["markov_musiman_ci"], 3), "CI k=3:", np.round(r["skill"][3]["markov_musiman_ci"], 3), "CI k=5:", np.round(r["skill"][5]["markov_musiman_ci"], 3), "fold k1:", np.round(r["fold_skill_k1"], 3))
-        print("   skill_global k=1..7:", [round(r["skill"][k]["markov"], 3) for k in KS])
+    for title, data in (("Sensitivitas ambang", thr), ("Lokasi", loc)):
+        print(f"\n== {title} ==")
+        for name, r in data.items():
+            print(name, "share:", np.round(r["state_share"], 3), "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_kemarau:", np.round(r["pi"]["kemarau"], 3), "pi_hujan:", np.round(r["pi"]["hujan"], 3))
+            print("   skill_musiman k=1..7:", [round(r["skill"][k]["markov_musiman"], 3) for k in KS], *(f"CI k={k}: {np.round(r['skill'][k]['markov_musiman_ci'], 3)}" for k in (1, 3, 5)), "fold k1:", np.round(r["fold_skill_k1"], 3))
+            print("   skill_global k=1..7:", [round(r["skill"][k]["markov"], 3) for k in KS])
     print("\n== Periode ==")
     for name, r in periods.items():
         print(name, r["start"], r["end"], "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_kemarau_C:", round(r["pi"]["kemarau"][0], 3), "skill:", [round(r["skill"][k]["markov_musiman"], 4) for k in KS])
