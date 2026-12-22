@@ -43,6 +43,8 @@ In short, today's weather in Bandung only helps to predict rain for about the ne
 
 ## Running it
 
+You need Python 3.11 or newer.
+
 ```bash
 python -m venv .venv
 .venv/bin/pip install numpy matplotlib
