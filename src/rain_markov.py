@@ -365,8 +365,7 @@ def fig_convergence(A_g, sp_g, A_w, sp_w, A_d, sp_d):
     ax = axs[0]
     for i in range(R):
         ax.semilogy(kk, dist_curve(A_g, sp_g["pi"], i, 15), marker="o", ms=3.5, lw=1.5, color=cols[i], label=L(f"mulai dari {STATES[i]}", f"start from {DISP[i].lower()}"))
-    d0 = dist_curve(A_g, sp_g["pi"], 2, 15)[1]
-    ax.semilogy(kk[1:], d0 * lam2(sp_g) ** (kk[1:] - 1), ls="--", lw=1, color=C_GRAY, label=L(r"acuan $|\lambda_2|^{k}$", r"reference $|\lambda_2|^{k}$"))
+    ax.semilogy(kk, lam2(sp_g) ** kk, ls="--", lw=1.2, color="#0b0b0b", zorder=5, label=L(r"acuan $|\lambda_2|^{k}$", r"reference $|\lambda_2|^{k}$"))
     ax.set_ylim(1e-6, 2)
     ax.set_xticks(range(0, 16, 3))
     ax.set_xlabel(L("$k$ (hari)", "$k$ (days)"))
