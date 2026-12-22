@@ -1,4 +1,6 @@
-"""Writes docs/data.js for the web demo from src/results_rain.json."""
+"""
+Writes docs/data.js for the web demo from src/results_rain.json.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,5 @@
-"""Plots the paths of x_k on the probability simplex and their angle to v_2.
+"""
+Plots the paths of x_k on the probability simplex and their angle to v_2.
 
 Output: src/results_rain_geometry.json and figures/rain_fig6_simplex.png
 """

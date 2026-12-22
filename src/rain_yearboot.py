@@ -1,4 +1,5 @@
-"""Confidence intervals of pi and |lambda_2| from resampling whole hydrological years.
+"""
+Confidence intervals of pi and |lambda_2| from resampling whole hydrological years.
 
 Output: src/results_rain_yearboot.json
 """

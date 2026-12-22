@@ -1,4 +1,6 @@
-"""Downloads the daily rainfall for 3 other ERA5 cells around Bandung."""
+"""
+Downloads the daily rainfall for 3 other ERA5 cells around Bandung.
+"""
 
 from __future__ import annotations
 

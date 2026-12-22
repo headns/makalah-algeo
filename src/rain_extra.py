@@ -1,4 +1,5 @@
-"""Robustness checks (thresholds, locations, periods) and the analytic eigen solution.
+"""
+Robustness checks (thresholds, locations, periods) and the analytic eigen solution.
 
 Output: src/results_rain_extra.json and figures/rain_fig5_robustness.png
 """
@@ -63,7 +64,9 @@ def minors_sum(A):
 
 
 def null_vector(B):
-    """Cross product of the two least parallel rows of B."""
+    """
+    Cross product of the two least parallel rows of B.
+    """
     best = max(((i, j) for i in range(3) for j in range(i + 1, 3)), key=lambda ij: np.linalg.norm(np.cross(B[ij[0]], B[ij[1]])))
     return np.cross(B[best[0]], B[best[1]])
 

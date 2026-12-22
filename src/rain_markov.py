@@ -1,4 +1,5 @@
-"""Seasonal Markov chain for the daily rainfall in Bandung.
+"""
+Seasonal Markov chain for the daily rainfall in Bandung.
 
 A is column stochastic: A[i, j] = P(tomorrow = i | today = j), so x_k = A^k x_0.
 Output: src/results_rain.json and figures/ (with PAPER_LANG=en: src/_en_check/ and figures/en/)
@@ -82,7 +83,9 @@ def discretize(mm: np.ndarray) -> np.ndarray:
 
 
 def hydro_blocks(dates: list[date]) -> list[tuple[int, int]]:
-    """One (start, end) per hydrological year, Dec 1 - Nov 30."""
+    """
+    One (start, end) per hydrological year, Dec 1 - Nov 30.
+    """
     fid = np.array([d.year if d.month == 12 else d.year - 1 for d in dates])
     out = []
     for f in sorted(set(fid)):
@@ -103,14 +106,18 @@ def rain_summary(mm: np.ndarray, s: np.ndarray, blocks: list[tuple[int, int]]) -
 
 
 def wet_months_from(s: np.ndarray, months: np.ndarray, idx: np.ndarray) -> dict:
-    """Wet season = months with at least the overall fraction of rainy days."""
+    """
+    Wet season = months with at least the overall fraction of rainy days.
+    """
     overall = float((s[idx] >= 1).mean())
     frac = {m: float((s[idx][months[idx] == m] >= 1).mean()) for m in range(1, 13)}
     return {"wet_months": sorted(m for m, v in frac.items() if v >= overall), "overall_wet_frac": overall, "monthly_wet_frac": frac}
 
 
 def count_matrix(s: np.ndarray, idx: np.ndarray) -> np.ndarray:
-    """C[j, i] = number of transitions from j to i."""
+    """
+    C[j, i] = number of transitions from j to i.
+    """
     C = np.zeros((R, R))
     np.add.at(C, (s[idx], s[idx + 1]), 1)
     return C
@@ -150,7 +157,9 @@ def mixing_steps(A: np.ndarray, pi: np.ndarray, eps=0.01, kmax=500) -> int:
 
 
 def pi_lam2(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """pi and |lambda_2| for a stack of matrices."""
+    """
+    pi and |lambda_2| for a stack of matrices.
+    """
     w, V = np.linalg.eig(A)
     order = np.argsort(-np.abs(w), axis=1)
     n = np.arange(len(A))
@@ -164,7 +173,9 @@ def ci95(pis: np.ndarray, l2s: np.ndarray) -> dict:
 
 
 def mc_ci(C: np.ndarray, rng, nb=2000):
-    """Multinomial bootstrap."""
+    """
+    Multinomial bootstrap.
+    """
     n_j = C.sum(axis=1)
     Cb = rng.multinomial(n_j.astype(int), C / n_j[:, None], size=(nb, R))
     Cb = Cb[(Cb.sum(axis=2) > 0).all(axis=1)]
@@ -172,7 +183,9 @@ def mc_ci(C: np.ndarray, rng, nb=2000):
 
 
 def second_order_lr(s: np.ndarray, mid_mask: np.ndarray | None = None) -> dict:
-    """Likelihood-ratio test of first vs second order, mid_mask picks the middle days."""
+    """
+    Likelihood-ratio test of first vs second order, mid_mask picks the middle days.
+    """
     t = np.arange(len(s) - 2) if mid_mask is None else np.flatnonzero(mid_mask[1:-1])
     n3 = np.zeros((R, R, R))
     np.add.at(n3, (s[t], s[t + 1], s[t + 2]), 1)
@@ -246,7 +259,9 @@ def evaluate(s: np.ndarray, M: dict, test: tuple[int, int]) -> dict:
 
 
 def cross_validate(s: np.ndarray, months: np.ndarray, blocks: list[tuple[int, int]]) -> tuple[list[dict], list[dict]]:
-    """Leave one year out."""
+    """
+    Leave one year out.
+    """
     models = [fit(s, months, blocks[:f] + blocks[f + 1 :]) for f in range(len(blocks))]
     return models, [evaluate(s, M, test) for M, test in zip(models, blocks)]
 
@@ -256,7 +271,9 @@ def pool(evs: list[dict]) -> dict:
 
 
 def year_bootstrap_skill(b_model, b_ref, sizes, rng, nb=NB_SKILL):
-    """95% interval from resampling whole test years."""
+    """
+    95% interval from resampling whole test years.
+    """
     assert sum(sizes) == len(b_model) == len(b_ref)
     cut = np.cumsum(sizes)[:-1]
     sm = np.array([x.sum() for x in np.split(b_model, cut)])
@@ -277,8 +294,8 @@ def benchmark(A, sp):
 
         reps = 3 if k >= 100000 else 200
         t_naive = min(timeit.repeat(naive, number=1, repeat=reps))
-        t_diag = min(timeit.repeat(lambda: power_diag(sp, k), number=1, repeat=2000))
-        t_pow = min(timeit.repeat(lambda: np.linalg.matrix_power(A, k), number=1, repeat=2000))
+        t_diag = min(timeit.repeat(lambda k=k: power_diag(sp, k), number=1, repeat=2000))
+        t_pow = min(timeit.repeat(lambda k=k: np.linalg.matrix_power(A, k), number=1, repeat=2000))
         rows[k] = {"naive_us": t_naive * 1e6, "diag_us": t_diag * 1e6, "matrix_power_us": t_pow * 1e6}
     return rows
 
@@ -394,7 +411,7 @@ def main() -> None:
     M_all = fit(s, months, [(0, n - 1)])
     sinfo = M_all["info"]
     season = M_all["wet"]
-    C, A, sp = M_all["C"], M_all["A"], M_all["sp"]  # hujan = wet season, kemarau = dry season
+    C, A, sp = M_all["C"], M_all["A"], M_all["sp"]
 
     checks = {}
     for m in A:
@@ -447,7 +464,7 @@ def main() -> None:
             row[m]["skill_vs_clim_global"] = float(1 - ev[k][m]["brier"].mean() / ref_g.mean())
             row[m]["skill_clim_global_ci"] = list(year_bootstrap_skill(ev[k][m]["brier"], ref_g, sizes, rng))
         row["klimatologi_musiman"]["skill_vs_clim_global"] = float(1 - ref_s.mean() / ref_g.mean())
-        row["n_test"] = int(len(ev[k]["markov"]["brier"]))
+        row["n_test"] = len(ev[k]["markov"]["brier"])
         eval_out[k] = row
 
     o2 = order2_eval(s, blocks, models, rng)

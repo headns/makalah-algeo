@@ -1,4 +1,5 @@
-"""Downloads the daily rainfall for the center of Bandung from Open-Meteo.
+"""
+Downloads the daily rainfall for the center of Bandung from Open-Meteo.
 
 models=era5 is needed because the default switches from ERA5 to ECMWF IFS in January 2017.
 """
@@ -9,7 +10,7 @@ import csv
 import json
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,7 +40,7 @@ def fetch(lat: float, lon: float, out: Path) -> dict:
         w.writerows(zip(dates, rain))
     return {
         "url": url,
-        "accessed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "accessed_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "grid_lat": p["latitude"],
         "grid_lon": p["longitude"],
         "elevation_m": p.get("elevation"),
