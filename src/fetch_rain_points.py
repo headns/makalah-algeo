@@ -1,8 +1,4 @@
-"""Mengunduh curah hujan harian untuk 3 sel ERA5 tetangga (uji replikasi lokasi).
-
-Titik pusat (src/fetch_rain.py) jatuh pada sel ERA5 (-7.0; 107.5). Tiga titik di sini adalah pusat
-sel ERA5 lain yang bersama-sama mengelilingi Kota Bandung, jadi keempat deret berasal dari sel berbeda. Keluaran: data/rain_{nama}.csv dan data/rain_points_meta.json
-"""
+"""Downloads the daily rainfall for 3 other ERA5 cells around Bandung."""
 
 from __future__ import annotations
 
@@ -10,8 +6,8 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # perlu karena dijalankan dengan python -I
-from fetch_rain import ROOT, fetch  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # needed for python -I
+from fetch_rain import ROOT, fetch
 
 POINTS = {
     "utara": (-6.75, 107.5),

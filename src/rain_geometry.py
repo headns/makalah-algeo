@@ -1,11 +1,6 @@
-"""Geometri konvergensi rantai Markov pada simpleks peluang (IF2123).
+"""Plots the paths of x_k on the probability simplex and their angle to v_2.
 
-Distribusi x=(C,R,L) hidup pada segitiga (simpleks) di bidang 1^T x = 1. Karena 1^T v_i = 0
-untuk i>=2, v_2 dan v_3 sejajar dengan bidang itu. Skrip ini memplot lintasan x_k dari tiga
-keadaan awal untuk matriks musiman dan mengukur sudut antara x_k - pi dan garis v_2.
-
-Masukan : src/results_rain.json    Keluaran: src/results_rain_geometry.json,
-                                    figures/rain_fig6_simplex.png
+Output: src/results_rain_geometry.json and figures/rain_fig6_simplex.png
 """
 
 from __future__ import annotations
@@ -15,13 +10,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import numpy as np  # noqa: E402
+import numpy as np
 
-import rain_markov as rm  # noqa: E402
+import rain_markov as rm
 
 plt = rm.plt
 OUT = rm.OUT_DIR / "results_rain_geometry.json"
-VERT = np.array([[0.0, 0.0], [1.0, 0.0], [0.5, np.sqrt(3) / 2]])  # C, R, L
+VERT = np.array([[0.0, 0.0], [1.0, 0.0], [0.5, np.sqrt(3) / 2]])  # C, L, H
 COLS = [rm.C_BLUE, rm.C_ORANGE, rm.C_AQUA]
 
 
@@ -44,7 +39,7 @@ def main() -> None:
         pi, v2 = sp["pi"], np.real(sp["V"][:, 1])
         v2 = v2 / np.linalg.norm(v2)
         assert abs(v2.sum()) < 1e-12 and abs(np.real(sp["V"][:, 2]).sum()) < 1e-12
-        # garis v_2 melalui pi, dipotong pada segitiga
+        # the v_2 line, cut off at the triangle
         ts = np.linspace(-2, 2, 4001)
         line = pi[None, :] + ts[:, None] * v2[None, :]
         ok = (line >= -1e-12).all(axis=1)
@@ -74,7 +69,7 @@ def main() -> None:
     for k in (2, 3):
         out[f"max_angle_k{k}_deg"] = max(v for key in ("hujan", "kemarau") for n, v in out[key]["angles_deg"].items() if n.endswith(f"_k{k}"))
     OUT.write_text(json.dumps(out, indent=2))
-    print("sudut maks k=2:", round(out["max_angle_k2_deg"], 2), "k=3:", round(out["max_angle_k3_deg"], 2))
+    print("max angle k=2:", round(out["max_angle_k2_deg"], 2), "k=3:", round(out["max_angle_k3_deg"], 2))
     for key in ("hujan", "kemarau"):
         print(key, {n: round(v, 2) for n, v in out[key]["angles_deg"].items()})
 

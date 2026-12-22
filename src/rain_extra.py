@@ -1,12 +1,6 @@
-"""Analisis tambahan (IF2123): sensitivitas ambang, replikasi lokasi, dan eigen analitik.
+"""Robustness checks (thresholds, locations, periods) and the analytic eigen solution.
 
-1. Sensitivitas ambang diskritisasi (0.5/5, 1/10, 2/20 mm) pada titik pusat.
-2. Replikasi pada 3 sel ERA5 tetangga (utara, timur, timur laut) dengan ambang 1/10 mm.
-3. Penyelesaian eigen secara analitik ("white-box") untuk matriks 3x3 dan
-   pencocokan dengan numpy.linalg.eig; dekomposisi spektral x_k = pi + sum c_i l_i^k v_i.
-
-Menggunakan fungsi dari src/rain_markov.py (fit, evaluate, pool, dst.).
-Keluaran: src/results_rain_extra.json, figures/rain_fig5_robustness.png
+Output: src/results_rain_extra.json and figures/rain_fig5_robustness.png
 """
 
 from __future__ import annotations
@@ -15,10 +9,10 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # perlu karena dijalankan dengan python -I
-import numpy as np  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # needed for python -I
+import numpy as np
 
-import rain_markov as rm  # noqa: E402
+import rain_markov as rm
 
 plt = rm.plt
 ROOT = rm.ROOT
@@ -34,9 +28,6 @@ LOCATIONS = {
 THRESHOLD_SETS = {"0.5/5": (0.5, 5.0), "1/10": (1.0, 10.0), "2/20": (2.0, 20.0)}
 
 
-# --------------------------------------------------------------------------
-# 1 & 2. Pipeline validasi silang untuk satu deret
-# --------------------------------------------------------------------------
 def analyse(dates, mm, thresholds, rng) -> dict:
     s = np.digitize(mm, thresholds)
     months = np.array([d.month for d in dates])
@@ -61,9 +52,6 @@ def analyse(dates, mm, thresholds, rng) -> dict:
     return out
 
 
-# --------------------------------------------------------------------------
-# 3. Eigen analitik untuk A 3x3 stokastik kolom
-# --------------------------------------------------------------------------
 def det3(A):
     return (A[0, 0] * (A[1, 1] * A[2, 2] - A[1, 2] * A[2, 1])
             - A[0, 1] * (A[1, 0] * A[2, 2] - A[1, 2] * A[2, 0])
@@ -75,15 +63,15 @@ def minors_sum(A):
 
 
 def null_vector(B):
-    """Vektor di ruang-nol B (3x3, rank 2) = hasil kali silang dua baris yang tak sejajar."""
+    """Cross product of the two least parallel rows of B."""
     best = max(((i, j) for i in range(3) for j in range(i + 1, 3)), key=lambda ij: np.linalg.norm(np.cross(B[ij[0]], B[ij[1]])))
     return np.cross(B[best[0]], B[best[1]])
 
 
 def analytic_eig(A: np.ndarray) -> dict:
     tr, det, M2 = float(np.trace(A)), float(det3(A)), float(minors_sum(A))
-    # det(lI - A) = l^3 - tr l^2 + M2 l - det. Karena kolom A berjumlah 1, l=1 akar => M2 = tr + det - 1.
-    b, c = tr - 1.0, det  # (l-1)(l^2 - b l + c)
+    # l = 1 is always a root, the other two solve l^2 - b l + c = 0
+    b, c = tr - 1.0, det
     disc = b * b - 4 * c
     l2, l3 = (b + np.sqrt(disc)) / 2, (b - np.sqrt(disc)) / 2
     lam = np.array([1.0, l2, l3])
@@ -98,7 +86,7 @@ def analytic_eig(A: np.ndarray) -> dict:
     Pinv = np.linalg.inv(P)
     sp = rm.spectral(A)
     num_w = np.sort(np.real(sp["w"]))[::-1]
-    x0 = np.array([0.0, 0.0, 1.0])  # mulai dari Hujan Sedang-Lebat
+    x0 = np.array([0.0, 0.0, 1.0])  # start from H
     coef = Pinv @ x0
     k = 3
     xk_spec = P @ (coef * lam**k)
@@ -118,7 +106,6 @@ def analytic_eig(A: np.ndarray) -> dict:
     }
 
 
-# --------------------------------------------------------------------------
 LOCNAME = {"utara": "north", "timur": "east", "timurlaut": "northeast", "pusat": "center"}
 
 
@@ -172,24 +159,24 @@ def main() -> None:
     fig_robust(thr, loc)
 
     np.set_printoptions(precision=4, suppress=True)
-    print("konsistensi dgn hasil utama:", consist)
-    for title, data in (("Sensitivitas ambang", thr), ("Lokasi", loc)):
+    print("consistency with the main results:", consist)
+    for title, data in (("Threshold sensitivity", thr), ("Locations", loc)):
         print(f"\n== {title} ==")
         for name, r in data.items():
-            print(name, "share:", np.round(r["state_share"], 3), "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_kemarau:", np.round(r["pi"]["kemarau"], 3), "pi_hujan:", np.round(r["pi"]["hujan"], 3))
-            print("   skill_musiman k=1..7:", [round(r["skill"][k]["markov_musiman"], 3) for k in KS], *(f"CI k={k}: {np.round(r['skill'][k]['markov_musiman_ci'], 3)}" for k in (1, 3, 5)), "fold k1:", np.round(r["fold_skill_k1"], 3))
-            print("   skill_global k=1..7:", [round(r["skill"][k]["markov"], 3) for k in KS])
-    print("\n== Periode ==")
+            print(name, "share:", np.round(r["state_share"], 3), "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_dry:", np.round(r["pi"]["kemarau"], 3), "pi_wet:", np.round(r["pi"]["hujan"], 3))
+            print("   skill_seasonal k=1..7:", [round(r["skill"][k]["markov_musiman"], 3) for k in KS], *(f"CI k={k}: {np.round(r['skill'][k]['markov_musiman_ci'], 3)}" for k in (1, 3, 5)), "fold k1:", np.round(r["fold_skill_k1"], 3))
+            print("   skill_pooled k=1..7:", [round(r["skill"][k]["markov"], 3) for k in KS])
+    print("\n== Periods ==")
     for name, r in periods.items():
-        print(name, r["start"], r["end"], "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_kemarau_C:", round(r["pi"]["kemarau"][0], 3), "skill:", [round(r["skill"][k]["markov_musiman"], 4) for k in KS])
-    print("\n== Eigen analitik ==")
+        print(name, r["start"], r["end"], "wet:", r["wet_months"], "l2:", {k: round(v, 3) for k, v in r["lambda2"].items()}, "pi_dry_C:", round(r["pi"]["kemarau"][0], 3), "skill:", [round(r["skill"][k]["markov_musiman"], 4) for k in KS])
+    print("\n== Analytic eigen solution ==")
     for k, e in eig.items():
-        print(f"[{k}] tr={e['trace']:.4f} det={e['det']:.5f} disc={e['discriminant']:.5f} identitas M2=tr+det-1 err={e['sum_minors_identity_err']:.1e}")
-        print("   lambda analitik:", np.round(e["lambda"], 5), "| numpy:", np.round(e["lambda_numpy"], 5), "| err:", f"{e['lambda_err_vs_numpy']:.1e}")
-        print("   pi:", np.round(e["pi_analytic"], 4), "err vs numpy:", f"{e['pi_vs_numpy_err']:.1e}", "| v2:", np.round(e["v2"], 4), "| v3:", np.round(e["v3"], 4), "| jumlah v2,v3:", np.round(e["v2_v3_sum"], 12))
-        print("   baris-1 P^-1:", np.round(e["Pinv_first_row"], 12), "| rekonstruksi err:", f"{e['reconstruct_err']:.1e}", "| min elemen A:", round(e["regular_min_entry"], 4))
+        print(f"[{k}] tr={e['trace']:.4f} det={e['det']:.5f} disc={e['discriminant']:.5f} identity M2=tr+det-1 err={e['sum_minors_identity_err']:.1e}")
+        print("   analytic lambda:", np.round(e["lambda"], 5), "| numpy:", np.round(e["lambda_numpy"], 5), "| err:", f"{e['lambda_err_vs_numpy']:.1e}")
+        print("   pi:", np.round(e["pi_analytic"], 4), "err vs numpy:", f"{e['pi_vs_numpy_err']:.1e}", "| v2:", np.round(e["v2"], 4), "| v3:", np.round(e["v3"], 4), "| sum of v2,v3:", np.round(e["v2_v3_sum"], 12))
+        print("   row 1 of P^-1:", np.round(e["Pinv_first_row"], 12), "| reconstruction err:", f"{e['reconstruct_err']:.1e}", "| min entry of A:", round(e["regular_min_entry"], 4))
         w = e["worked_example"]
-        print("   contoh k=3 dari Hujan Lebat: koef c =", np.round(w["coef"], 4), "x_k spektral:", np.round(w["xk_spectral"], 4), "x_k A^k:", np.round(w["xk_power"], 4), "err:", f"{w['err']:.1e}", "| e-folding:", round(e["e_folding_days"], 2), "hari, half-life:", round(e["half_life_days"], 2), "hari")
+        print("   example k=3 from heavy rain: coef c =", np.round(w["coef"], 4), "x_k spectral:", np.round(w["xk_spectral"], 4), "x_k A^k:", np.round(w["xk_power"], 4), "err:", f"{w['err']:.1e}", "| e-folding:", round(e["e_folding_days"], 2), "days, half-life:", round(e["half_life_days"], 2), "days")
 
 
 if __name__ == "__main__":

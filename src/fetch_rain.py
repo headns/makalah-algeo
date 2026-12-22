@@ -1,9 +1,6 @@
-"""Mengunduh curah hujan harian Kota Bandung dari Open-Meteo Historical Weather API.
+"""Downloads the daily rainfall for the center of Bandung from Open-Meteo.
 
-Keluaran: data/bandung_rain_daily.csv (kolom: date, precip_mm)
-Catatan: datanya reanalisis ERA5 (sel 0,25 derajat), bukan pos pengamatan BMKG. Parameter models=era5
-wajib ditulis: tanpa itu Open-Meteo memakai "best match", yang untuk titik ini berganti dari ERA5 ke
-ECMWF IFS mulai Januari 2017, sehingga deretnya gabungan dua model dan tidak homogen.
+models=era5 is needed because the default switches from ERA5 to ECMWF IFS in January 2017.
 """
 
 from __future__ import annotations
@@ -23,7 +20,6 @@ API = "https://archive-api.open-meteo.com/v1/archive?"
 
 
 def fetch(lat: float, lon: float, out: Path) -> dict:
-    """Unduh satu titik ke CSV, lalu kembalikan metadatanya."""
     params = {
         "latitude": lat,
         "longitude": lon,
@@ -40,7 +36,7 @@ def fetch(lat: float, lon: float, out: Path) -> dict:
     with out.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["date", "precip_mm"])
-        w.writerows(zip(dates, rain))  # None ditulis sebagai kolom kosong
+        w.writerows(zip(dates, rain))
     return {
         "url": url,
         "accessed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -56,7 +52,7 @@ def main() -> None:
     OUT.parent.mkdir(exist_ok=True)
     meta = fetch(-6.9175, 107.6191, OUT)
     META.write_text(json.dumps(meta, indent=2))
-    print(f"Tersimpan {meta['n_days']} hari ke {OUT}")
+    print(f"Saved {meta['n_days']} days to {OUT}")
 
 
 if __name__ == "__main__":

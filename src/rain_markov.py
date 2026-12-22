@@ -1,15 +1,7 @@
-"""Rantai Markov musiman untuk curah hujan harian Kota Bandung (IF2123).
+"""Seasonal Markov chain for the daily rainfall in Bandung.
 
-Pokok bahasan Algeo: nilai/vektor eigen, diagonalisasi (A^k = P D^k P^-1),
-distribusi stasioner (lambda = 1), konvergensi di ruang Euclidean.
-
-Masukan : data/bandung_rain_daily.csv  (hasil src/fetch_rain.py)
-Evaluasi: validasi silang berbasis blok per tahun hidrologis (1 Des - 30 Nov),
-          25 lipatan (latih 24 tahun, uji 1 tahun). Musim hujan ditentukan dari data latih saja.
-          Pembanding utama: klimatologi musiman.
-Keluaran: src/results_rain.json dan figures/rain_fig*.png
-Konvensi: A stokastik KOLOM, A[i, j] = P(state besok = i | state hari ini = j),
-          sehingga x_{t+1} = A x_t dan x_k = A^k x_0.
+A is column stochastic: A[i, j] = P(tomorrow = i | today = j), so x_k = A^k x_0.
+Output: src/results_rain.json and figures/ (with PAPER_LANG=en: src/_en_check/ and figures/en/)
 """
 
 from __future__ import annotations
@@ -32,7 +24,7 @@ from matplotlib.ticker import FuncFormatter
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "bandung_rain_daily.csv"
-EN = os.environ.get("PAPER_LANG", "id") == "en"  # PAPER_LANG=en: gambar berbahasa Inggris -> figures/en, JSON ke src/_en_check (tidak menimpa hasil utama)
+EN = os.environ.get("PAPER_LANG", "id") == "en"
 FIG = ROOT / "figures" / ("en" if EN else "")
 OUT_DIR = Path(__file__).resolve().parent / ("_en_check" if EN else "")
 OUT_DIR.mkdir(exist_ok=True)
@@ -46,15 +38,15 @@ def L(idn: str, en: str) -> str:
 DEC = "." if EN else ","
 
 SEED = 2123
-THRESH = (1.0, 10.0)  # mm/hari: <1 kering; 1..<10 ringan; >=10 sedang-lebat
+THRESH = (1.0, 10.0)  # mm/day
 STATES = ["Cerah", "Hujan Ringan", "Hujan Sedang-Lebat"]
 DISP = ["Clear", "Light rain", "Moderate\u2013heavy rain"] if EN else STATES
 TICKS = ["C", "L", "H"] if EN else ["C", "R", "L"]
 R = len(STATES)
 KMAX = 7
 KS = range(1, KMAX + 1)
-I = np.eye(R)  # baris ke-j = vektor satuan e_j
-NB_SKILL = 2000  # replikasi bootstrap blok-tahun untuk selang skill
+I = np.eye(R)  # row j = e_j
+NB_SKILL = 2000
 
 COMMA = FuncFormatter(lambda v, _: f"{v:g}".replace(".", DEC).replace("-", "\u2212"))
 C_BLUE, C_ORANGE, C_GRAY, C_AQUA = "#2a78d6", "#eb6834", "#6b6a66", "#1baf7a"
@@ -76,9 +68,6 @@ plt.rcParams.update(
 )
 
 
-# --------------------------------------------------------------------------
-# Data & diskritisasi
-# --------------------------------------------------------------------------
 def load(path: Path = DATA) -> tuple[list[date], np.ndarray]:
     dates, mm = [], []
     with path.open() as f:
@@ -89,11 +78,11 @@ def load(path: Path = DATA) -> tuple[list[date], np.ndarray]:
 
 
 def discretize(mm: np.ndarray) -> np.ndarray:
-    return np.digitize(mm, THRESH)  # 0,1,2
+    return np.digitize(mm, THRESH)
 
 
 def hydro_blocks(dates: list[date]) -> list[tuple[int, int]]:
-    """Blok indeks (awal, akhir) per tahun hidrologis 1 Des - 30 Nov."""
+    """One (start, end) per hydrological year, Dec 1 - Nov 30."""
     fid = np.array([d.year if d.month == 12 else d.year - 1 for d in dates])
     out = []
     for f in sorted(set(fid)):
@@ -103,7 +92,6 @@ def hydro_blocks(dates: list[date]) -> list[tuple[int, int]]:
 
 
 def rain_summary(mm: np.ndarray, s: np.ndarray, blocks: list[tuple[int, int]]) -> dict:
-    """Ringkasan deskriptif curah hujan: hari kering total, maksimum harian, dan jumlah per tahun hidrologis."""
     annual = np.array([mm[a : b + 1].sum() for a, b in blocks])
     wet = np.array([(s[a : b + 1] >= 1).mean() for a, b in blocks])
     return {
@@ -115,17 +103,14 @@ def rain_summary(mm: np.ndarray, s: np.ndarray, blocks: list[tuple[int, int]]) -
 
 
 def wet_months_from(s: np.ndarray, months: np.ndarray, idx: np.ndarray) -> dict:
-    """Musim hujan = bulan yang fraksi hari-hujan (state>=1) >= fraksi keseluruhan (hanya dari idx)."""
+    """Wet season = months with at least the overall fraction of rainy days."""
     overall = float((s[idx] >= 1).mean())
     frac = {m: float((s[idx][months[idx] == m] >= 1).mean()) for m in range(1, 13)}
     return {"wet_months": sorted(m for m, v in frac.items() if v >= overall), "overall_wet_frac": overall, "monthly_wet_frac": frac}
 
 
-# --------------------------------------------------------------------------
-# Matriks transisi, eigen, diagonalisasi
-# --------------------------------------------------------------------------
 def count_matrix(s: np.ndarray, idx: np.ndarray) -> np.ndarray:
-    """C[j, i] = jumlah transisi j -> i untuk hari asal t dalam idx (s[t] -> s[t+1])."""
+    """C[j, i] = number of transitions from j to i."""
     C = np.zeros((R, R))
     np.add.at(C, (s[idx], s[idx + 1]), 1)
     return C
@@ -136,7 +121,7 @@ def count_seasons(s: np.ndarray, tr: np.ndarray, wet: np.ndarray) -> dict:
 
 
 def to_column_stochastic(C: np.ndarray) -> np.ndarray:
-    return (C / C.sum(axis=-1, keepdims=True)).swapaxes(-1, -2)  # C boleh berupa tumpukan (n, R, R)
+    return (C / C.sum(axis=-1, keepdims=True)).swapaxes(-1, -2)  # also works for a stack of matrices
 
 
 def spectral(A: np.ndarray) -> dict:
@@ -157,7 +142,6 @@ def lam2(sp: dict) -> float:
 
 
 def dist_pi(A: np.ndarray, pi: np.ndarray, k: int) -> np.ndarray:
-    """Jarak ||A^k e_i - pi|| untuk tiap keadaan awal i."""
     return np.linalg.norm(np.linalg.matrix_power(A, k) - pi[:, None], axis=0)
 
 
@@ -166,7 +150,7 @@ def mixing_steps(A: np.ndarray, pi: np.ndarray, eps=0.01, kmax=500) -> int:
 
 
 def pi_lam2(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """pi dan |lambda_2| untuk tumpukan matriks (n, R, R) sekaligus."""
+    """pi and |lambda_2| for a stack of matrices."""
     w, V = np.linalg.eig(A)
     order = np.argsort(-np.abs(w), axis=1)
     n = np.arange(len(A))
@@ -180,7 +164,7 @@ def ci95(pis: np.ndarray, l2s: np.ndarray) -> dict:
 
 
 def mc_ci(C: np.ndarray, rng, nb=2000):
-    """Bootstrap parametrik: tiap baris hitungan ~ Multinomial(n_j, A[:, j])."""
+    """Multinomial bootstrap."""
     n_j = C.sum(axis=1)
     Cb = rng.multinomial(n_j.astype(int), C / n_j[:, None], size=(nb, R))
     Cb = Cb[(Cb.sum(axis=2) > 0).all(axis=1)]
@@ -188,10 +172,7 @@ def mc_ci(C: np.ndarray, rng, nb=2000):
 
 
 def second_order_lr(s: np.ndarray, mid_mask: np.ndarray | None = None) -> dict:
-    """Uji rasio-kemungkinan orde-1 vs orde-2 (df = R*(R-1)^2 = 12).
-
-    Kalau mid_mask diisi, hanya tripel (t, t+1, t+2) dengan mid_mask[t+1] benar yang dihitung.
-    """
+    """Likelihood-ratio test of first vs second order, mid_mask picks the middle days."""
     t = np.arange(len(s) - 2) if mid_mask is None else np.flatnonzero(mid_mask[1:-1])
     n3 = np.zeros((R, R, R))
     np.add.at(n3, (s[t], s[t + 1], s[t + 2]), 1)
@@ -204,12 +185,11 @@ def second_order_lr(s: np.ndarray, mid_mask: np.ndarray | None = None) -> dict:
 
 
 def order2_eval(s, blocks, models, rng) -> dict:
-    """Prediksi 1 hari: Markov orde-2 musiman vs orde-1 musiman vs klimatologi musiman (validasi silang per tahun)."""
     b2, b1, bc = [], [], []
     for f, ((a, b), M) in enumerate(zip(blocks, models)):
         wet = M["wet"]
         t = np.concatenate([np.arange(a_ + 1, b_) for a_, b_ in blocks[:f] + blocks[f + 1 :]])
-        n3 = np.full((2, R, R, R), 0.5)  # [musim hari t, S_{t-1}, S_t, S_{t+1}], mulai dari 0,5 (smoothing)
+        n3 = np.full((2, R, R, R), 0.5)  # add-0.5 smoothing
         np.add.at(n3, (wet[t], s[t - 1], s[t], s[t + 1]), 1)
         P2 = n3 / n3.sum(axis=3, keepdims=True)
         t = np.arange(a + 1, b)
@@ -227,15 +207,11 @@ def order2_eval(s, blocks, models, rng) -> dict:
     }
 
 
-# --------------------------------------------------------------------------
-# Evaluasi prediksi k hari
-# --------------------------------------------------------------------------
 def fit(s: np.ndarray, months: np.ndarray, blocks: list[tuple[int, int]]) -> dict:
-    """Latih model dari kumpulan blok kontigu; transisi tidak melintasi batas blok."""
     idx = np.concatenate([np.arange(a, b + 1) for a, b in blocks])
     info = wet_months_from(s, months, idx)
     wet = np.isin(months, info["wet_months"]).astype(int)
-    tr = np.concatenate([np.arange(a, b) for a, b in blocks])  # hari asal t dengan t+1 di blok yang sama
+    tr = np.concatenate([np.arange(a, b) for a, b in blocks])  # don't cross the block boundaries
     C = count_seasons(s, tr, wet)
     A = {k: to_column_stochastic(v) for k, v in C.items()}
     sp = {k: spectral(v) for k, v in A.items()}
@@ -252,14 +228,13 @@ def brier(p: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 def evaluate(s: np.ndarray, M: dict, test: tuple[int, int]) -> dict:
-    """Prediksi k hari untuk hari asal t di blok uji dengan t+k masih di blok uji."""
     a, b = test
     res = {}
     for k in KS:
         t = np.arange(a, b - k + 1)
-        now, target, z = s[t], s[t + k], M["wet"][t]  # musim menurut data latih
+        now, target, z = s[t], s[t + k], M["wet"][t]
         Az = np.stack([power_diag(M["sp"]["kemarau"], k), power_diag(M["sp"]["hujan"], k)])
-        preds = {  # satu baris per hari t; A^k e_j = kolom j dari A^k
+        preds = {  # A^k e_j = column j of A^k
             "markov": power_diag(M["sp"]["global"], k).T[now],
             "markov_musiman": Az[z, :, now],
             "persistensi": I[now],
@@ -271,7 +246,7 @@ def evaluate(s: np.ndarray, M: dict, test: tuple[int, int]) -> dict:
 
 
 def cross_validate(s: np.ndarray, months: np.ndarray, blocks: list[tuple[int, int]]) -> tuple[list[dict], list[dict]]:
-    """Tiap lipatan: latih di tahun-tahun lain, uji di satu tahun yang ditinggalkan."""
+    """Leave one year out."""
     models = [fit(s, months, blocks[:f] + blocks[f + 1 :]) for f in range(len(blocks))]
     return models, [evaluate(s, M, test) for M, test in zip(models, blocks)]
 
@@ -281,19 +256,16 @@ def pool(evs: list[dict]) -> dict:
 
 
 def year_bootstrap_skill(b_model, b_ref, sizes, rng, nb=NB_SKILL):
-    """Selang 95% skill: tahun uji (blok berurutan sepanjang sizes) di-resample utuh dengan pengembalian."""
+    """95% interval from resampling whole test years."""
     assert sum(sizes) == len(b_model) == len(b_ref)
     cut = np.cumsum(sizes)[:-1]
     sm = np.array([x.sum() for x in np.split(b_model, cut)])
     sr = np.array([x.sum() for x in np.split(b_ref, cut)])
     ix = rng.integers(0, len(sizes), size=(nb, len(sizes)))
-    out = 1 - sm[ix].sum(axis=1) / sr[ix].sum(axis=1)  # model dan acuan memakai pasangan yang sama, jadi N saling hapus
+    out = 1 - sm[ix].sum(axis=1) / sr[ix].sum(axis=1)
     return float(np.percentile(out, 2.5)), float(np.percentile(out, 97.5))
 
 
-# --------------------------------------------------------------------------
-# Benchmark waktu
-# --------------------------------------------------------------------------
 def benchmark(A, sp):
     rows = {}
     for k in (10, 1000, 100000):
@@ -311,9 +283,6 @@ def benchmark(A, sp):
     return rows
 
 
-# --------------------------------------------------------------------------
-# Gambar
-# --------------------------------------------------------------------------
 def heat(ax, M, title):
     ax.imshow(M, cmap="Blues", vmin=0, vmax=1)
     for i in range(R):
@@ -402,7 +371,7 @@ def fig_monthly(info):
     cols = [C_BLUE if m in info["wet_months"] else "#b9b8b2" for m in ms]
     ax.bar(ms, vals, color=cols, width=0.7)
     ax.axhline(100 * info["overall_wet_frac"], color=C_GRAY, lw=1, ls="--")
-    # label di atas batang Jul-Sep yang pendek agar tidak menimpa batang musim hujan
+    # above the short Jul-Sep bars
     ax.text(8, 100 * info["overall_wet_frac"] + 1.5, L("rerata", "mean"), ha="center", va="bottom", fontsize=7, color=C_GRAY,
             bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.6})
     ax.set_xticks(ms, ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"])
@@ -413,7 +382,6 @@ def fig_monthly(info):
     plt.close(fig)
 
 
-# --------------------------------------------------------------------------
 def main() -> None:
     rng = np.random.default_rng(SEED)
     FIG.mkdir(exist_ok=True)
@@ -423,11 +391,10 @@ def main() -> None:
     n = len(s)
     blocks = hydro_blocks(dates)
 
-    # ===== Model akhir (seluruh data): untuk analisis spektral deskriptif =====
     M_all = fit(s, months, [(0, n - 1)])
     sinfo = M_all["info"]
     season = M_all["wet"]
-    C, A, sp = M_all["C"], M_all["A"], M_all["sp"]  # kunci: global, hujan, kemarau
+    C, A, sp = M_all["C"], M_all["A"], M_all["sp"]  # hujan = wet season, kemarau = dry season
 
     checks = {}
     for m in A:
@@ -436,7 +403,7 @@ def main() -> None:
         far = np.linalg.matrix_power(A[m], 2000)
         checks[m] = {
             "col_sum_err": float(np.abs(A[m].sum(axis=0) - 1).max()),
-            "eigenvalues": None,  # nilainya ada di results["eigenvalues"]
+            "eigenvalues": None,  # saved separately below
             "lambda1_err": float(abs(w[0] - 1)),
             "pi_residual": float(np.abs(A[m] @ pi - pi).max()),
             "pi_vs_A2000_err": float(np.abs(far - pi[:, None]).max()),
@@ -446,7 +413,6 @@ def main() -> None:
             "has_complex": bool(np.abs(w.imag).max() > 1e-12),
         }
 
-    # ===== Validasi silang per tahun hidrologis =====
     models, evs = cross_validate(s, months, blocks)
     fold_info = []
     for f, (test, M, ev_f) in enumerate(zip(blocks, models, evs)):
@@ -471,7 +437,7 @@ def main() -> None:
 
     eval_out = {}
     for k in KS:
-        sizes = [len(e[k]["markov"]["brier"]) for e in evs]  # pasangan per tahun uji
+        sizes = [len(e[k]["markov"]["brier"]) for e in evs]
         row = {m: {"brier": float(ev[k][m]["brier"].mean()), "acc": float(ev[k][m]["hit"].mean())} for m in MODELS}
         ref_s = ev[k]["klimatologi_musiman"]["brier"]
         ref_g = ev[k]["klimatologi"]["brier"]
@@ -518,25 +484,24 @@ def main() -> None:
     fig_eval(eval_out, len(blocks))
     fig_monthly(sinfo)
 
-    # ---- Ringkasan terminal
     np.set_printoptions(precision=4, suppress=True)
-    print(f"n={n}; lipatan:", [(str(dates[a]), str(dates[b])) for a, b in blocks])
+    print(f"n={n}; folds:", [(str(dates[a]), str(dates[b])) for a, b in blocks])
     print("state counts (all):", results["state_counts_all"], "| wet months (all):", sinfo["wet_months"], "| wet days:", int(season.sum()), "dry days:", int((1 - season).sum()))
     for nm in A:
         print(f"\n[{nm}] A=\n{A[nm]}\n eig={np.round(sp[nm]['w'], 4)}  pi={sp[nm]['pi']}  |l2|={lam2(sp[nm]):.4f}  mix={mix[nm]}  cond(P)={sp[nm]['cond']:.2f}")
         print("  CI:", {a: round(b, 3) for a, b in ci[nm].items() if a.startswith("lam")}, "pi:", np.round(ci[nm]["pi_lo"], 3), np.round(ci[nm]["pi_hi"], 3))
         print("  checks:", {a: b for a, b in checks[nm].items() if a != "eigenvalues"})
-    print("\n2nd-order LR:", results["second_order_test"], results["second_order_test_seasonal"], "\nOrde-2 k=1:", o2)
-    print("\nPer lipatan:")
+    print("\n2nd-order LR:", results["second_order_test"], results["second_order_test_seasonal"], "\n2nd order k=1:", o2)
+    print("\nPer fold:")
     for fi in fold_info[:3] + fold_info[-1:]:
         print(" ", fi["test"], "wet:", fi["wet_months_train"], "l2:", {k: round(v, 3) for k, v in fi["lambda2"].items()},
-              "BSS musiman vs clim_musiman k=1,2,3,5,7:", [round(fi["skill_musiman_vs_clim_musiman"][k], 3) for k in (1, 2, 3, 5, 7)])
-    print("\nGabungan: k | Brier [markov, musiman, persist, klim, klim_musiman] | acc | BSS vs klim_musiman: markov, musiman (CI) | n")
+              "BSS seasonal vs seasonal clim k=1,2,3,5,7:", [round(fi["skill_musiman_vs_clim_musiman"][k], 3) for k in (1, 2, 3, 5, 7)])
+    print("\nPooled folds: k | Brier [markov, seasonal, persist, clim, seasonal clim] | acc | BSS vs seasonal clim: markov (g), seasonal (z, CI) | n")
     for k in KS:
         r = eval_out[k]
         print(k, [round(r[m]["brier"], 3) for m in MODELS], [round(r[m]["acc"], 3) for m in MODELS],
               "| g:", round(r["markov"]["skill_vs_clim_musiman"], 3), "| z:", round(r["markov_musiman"]["skill_vs_clim_musiman"], 3), np.round(r["markov_musiman"]["skill_clim_musiman_ci"], 3),
-              "| z vs klim global:", round(r["markov_musiman"]["skill_vs_clim_global"], 3), "| n=", r["n_test"])
+              "| z vs clim:", round(r["markov_musiman"]["skill_vs_clim_global"], 3), "| n=", r["n_test"])
     print("\nbenchmark (us):", {k: {a: round(b, 1) for a, b in v.items()} for k, v in bench.items()})
 
 

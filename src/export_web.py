@@ -1,9 +1,4 @@
-"""Export the fitted transition matrices and their eigendecomposition for the web demo.
-
-Reads src/results_rain.json and writes docs/data.js (window.RAIN = {...}), so docs/index.html
-works both on GitHub Pages and when opened straight from disk.
-Usage: python -I src/export_web.py
-"""
+"""Writes docs/data.js for the web demo from src/results_rain.json."""
 
 from __future__ import annotations
 
@@ -11,10 +6,10 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # needed because it runs with python -I
-import numpy as np  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # needed for python -I
+import numpy as np
 
-import rain_markov as rm  # noqa: E402
+import rain_markov as rm
 
 ROOT = rm.ROOT
 R = json.loads((ROOT / "src" / "results_rain.json").read_text())
@@ -31,8 +26,8 @@ def main() -> None:
     for key, name in (("hujan", "wet"), ("kemarau", "dry"), ("global", "pooled")):
         A = np.array(R["A"][key])
         sp = rm.spectral(A)
-        assert np.abs(sp["w"].imag).max() < 1e-12, key  # real spectrum: safe to export the real parts
-        for k in (1, 7, 30):  # the exported pieces must reproduce A^k
+        assert np.abs(sp["w"].imag).max() < 1e-12, key  # all eigenvalues are real
+        for k in (1, 7, 30):
             assert np.abs(rm.power_diag(sp, k) - np.linalg.matrix_power(A, k)).max() < 1e-12
         models[name] = {
             "A": r(A),
