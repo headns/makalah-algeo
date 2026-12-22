@@ -17,7 +17,7 @@ The forecast `k` days ahead is `x_k = A^k x_0`, computed by diagonalization, `A^
 | Path | What it does |
 | --- | --- |
 | `src/fetch_rain.py` | Downloads daily precipitation for central Bandung from the Open-Meteo archive |
-| `src/fetch_rain_points.py` | Same for three more grid points (north, east, south) |
+| `src/fetch_rain_points.py` | Same for the three other ERA5 cells around the city (north, east, northeast) |
 | `src/rain_markov.py` | Transition matrices, eigenvalues and eigenvectors, stationary distributions, leave-one-year-out cross-validation, order test, timing benchmark |
 | `src/rain_extra.py` | Robustness checks (thresholds, locations, sub-periods) and the analytic 3×3 eigen solution |
 | `src/rain_geometry.py` | Trajectories on the probability simplex |
@@ -43,10 +43,10 @@ These recompute `src/results_*.json` and `docs/data.js`. The seed is fixed (2123
 
 ## Main results
 
-- Clear days make up 14.0% of the long run in the wet season and 47.1% in the dry season.
-- The second eigenvalue is about 0.49 (wet) and 0.54 (dry), so the influence of today's weather is practically gone after 7 to 9 days.
-- Compared with seasonal climatology, the Brier skill is 14.0% for tomorrow and drops below 1% from day 5.
+- Clear days make up 6.6% of the long run in the wet season and 39.7% in the dry season.
+- The second eigenvalue is about 0.43 (wet) and 0.55 (dry), so today's weather is forgotten faster in the wet season, and its influence is practically gone after 6 to 9 days.
+- Compared with seasonal climatology, the Brier skill is 13.0% for tomorrow and drops below 1% from day 5.
 
 ## Data
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), from the ERA5 and ERA5-Land reanalyses (Copernicus/ECMWF). Values are grid-cell averages, not station observations.
+Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), from the ERA5 reanalysis (Copernicus/ECMWF). Values are averages over 0.25° grid cells, not station observations. The download scripts set `models=era5` explicitly: the default Open-Meteo series switches from ERA5 to ECMWF IFS in January 2017 here, which would mix two models in one record.
