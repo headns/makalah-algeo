@@ -133,7 +133,7 @@ def analytic_eig(A: np.ndarray) -> dict:
         "P": P.tolist(), "Pinv": Pinv.tolist(), "Pinv_first_row": Pinv[0].tolist(),
         "reconstruct_err": float(np.abs(P @ np.diag(lam) @ Pinv - A).max()),
         "regular_min_entry": float(A.min()),
-        "worked_example": {"x0": x0.tolist(), "coef": coef.tolist(), "k": k, "xk_spectral": xk_spec.tolist(), "xk_power": xk_pow.tolist(), "err": float(np.abs(xk_spec - xk_pow).max())},
+        "worked_example": {"x0": x0.tolist(), "coef": coef.tolist(), "k": k, "xk_spectral": xk_spec.tolist(), "xk_power": xk_pow.tolist(), "dist_x0": float(np.linalg.norm(x0 - vecs[0])), "dist_xk": float(np.linalg.norm(xk_spec - vecs[0])), "err": float(np.abs(xk_spec - xk_pow).max())},
         "e_folding_days": float(-1 / np.log(abs(l2))), "half_life_days": float(np.log(0.5) / np.log(abs(l2))),
     }
 

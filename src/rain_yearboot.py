@@ -52,6 +52,12 @@ def main() -> None:
             "pi_lo": np.percentile(pis, 2.5, axis=0).tolist(), "pi_hi": np.percentile(pis, 97.5, axis=0).tolist(),
             "lam2_lo": float(np.percentile(l2s, 2.5)), "lam2_hi": float(np.percentile(l2s, 97.5)),
         }
+    # selisih berpasangan: kedua musim memakai tahun-tahun resample yang sama pada tiap replikasi
+    diff = np.array(draws["kemarau"]["l2"]) - np.array(draws["hujan"]["l2"])
+    out["lam2_dry_minus_wet"] = {
+        "estimate": rm.lam2(M_all["sp"]["kemarau"]) - rm.lam2(M_all["sp"]["hujan"]),
+        "lo": float(np.percentile(diff, 2.5)), "hi": float(np.percentile(diff, 97.5)),
+    }
     OUT.write_text(json.dumps(out, indent=2))
     for k in draws:
         print(k, {a: np.round(b, 4) for a, b in out[k].items()})

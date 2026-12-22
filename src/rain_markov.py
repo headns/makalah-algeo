@@ -100,6 +100,18 @@ def hydro_blocks(dates: list[date]) -> list[tuple[int, int]]:
     return out
 
 
+def rain_summary(mm: np.ndarray, s: np.ndarray, blocks: list[tuple[int, int]]) -> dict:
+    """Ringkasan deskriptif curah hujan: hari kering total, maksimum harian, dan jumlah per tahun hidrologis."""
+    annual = np.array([mm[a : b + 1].sum() for a, b in blocks])
+    wet = np.array([(s[a : b + 1] >= 1).mean() for a, b in blocks])
+    return {
+        "days_zero_mm": int((mm == 0).sum()), "max_daily_mm": float(mm.max()),
+        "annual_mm": annual.tolist(), "annual_min_mm": float(annual.min()), "annual_max_mm": float(annual.max()),
+        "annual_mean_first15_mm": float(annual[:15].mean()), "annual_mean_last10_mm": float(annual[-10:].mean()),
+        "rainy_frac_min": float(wet.min()), "rainy_frac_max": float(wet.max()),
+    }
+
+
 def wet_months_from(s: np.ndarray, months: np.ndarray, idx: np.ndarray) -> dict:
     """Musim hujan = bulan yang fraksi hari-hujan (state>=1) >= fraksi keseluruhan (hanya dari idx)."""
     overall = float((s[idx] >= 1).mean())
@@ -512,6 +524,7 @@ def main() -> None:
         "config": {"n_days": n, "thresholds_mm": THRESH, "seed": SEED, "skill_ci": f"bootstrap blok-tahun, {NB_SKILL} replikasi",
                    "evaluation": "validasi silang 25 lipatan per tahun hidrologis (1 Des - 30 Nov)",
                    "folds": [{"start": str(dates[a]), "end": str(dates[b]), "days": b - a + 1} for a, b in blocks]},
+        "rain_summary": rain_summary(mm, s, blocks),
         "state_counts_all": np.bincount(s, minlength=R).tolist(),
         "season": {"wet_months": sinfo["wet_months"], "overall_wet_frac": sinfo["overall_wet_frac"], "monthly_wet_frac": sinfo["monthly_wet_frac"], "days_wet_season": int(season.sum()), "days_dry_season": int((1 - season).sum())},
         "counts": {"global": C_g.tolist(), "hujan": C_w.tolist(), "kemarau": C_d.tolist()},
