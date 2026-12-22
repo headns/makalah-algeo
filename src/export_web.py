@@ -16,7 +16,7 @@ import numpy as np  # noqa: E402
 
 import rain_markov as rm  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = rm.ROOT
 R = json.loads((ROOT / "src" / "results_rain.json").read_text())
 META = json.loads((ROOT / "data" / "bandung_rain_meta.json").read_text())
 OUT = ROOT / "docs" / "data.js"
@@ -32,16 +32,13 @@ def main() -> None:
         A = np.array(R["A"][key])
         sp = rm.spectral(A)
         assert np.abs(sp["w"].imag).max() < 1e-12, key  # real spectrum: safe to export the real parts
-        P = np.real(sp["V"])
-        Pinv = np.linalg.inv(P)
-        lam = np.real(sp["w"])
         for k in (1, 7, 30):  # the exported pieces must reproduce A^k
-            assert np.abs(P @ np.diag(lam**k) @ Pinv - np.linalg.matrix_power(A, k)).max() < 1e-12
+            assert np.abs(rm.power_diag(sp, k) - np.linalg.matrix_power(A, k)).max() < 1e-12
         models[name] = {
             "A": r(A),
-            "lambda": r(lam, 12),
-            "P": r(P, 10),
-            "Pinv": r(Pinv, 10),
+            "lambda": r(np.real(sp["w"]), 12),
+            "P": r(np.real(sp["V"]), 10),
+            "Pinv": r(np.real(sp["Vinv"]), 10),
             "pi": r(sp["pi"], 12),
             "transitions": int(np.sum(R["counts"][key])),
         }
