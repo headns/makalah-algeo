@@ -74,7 +74,7 @@ def analyse(dates, mm, thresholds, rng) -> dict:
         row = {}
         for m in ("markov", "markov_musiman"):
             row[m] = float(1 - ev[k][m]["brier"].mean() / ref.mean())
-        lo, hi = rm.block_bootstrap_skill(ev[k]["markov_musiman"]["brier"], ref, rng, nb=1000)
+        lo, hi = rm.year_bootstrap_skill(ev[k]["markov_musiman"]["brier"], ref, [len(e[k]["markov"]["brier"]) for e in evs], rng)
         row["markov_musiman_ci"] = [lo, hi]
         out["skill"][k] = row
     return out

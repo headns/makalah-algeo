@@ -5,7 +5,7 @@ distribusi stasioner (lambda = 1), konvergensi di ruang Euclidean.
 
 Masukan : data/bandung_rain_daily.csv  (hasil src/fetch_rain.py)
 Evaluasi: validasi silang berbasis blok per tahun hidrologis (1 Des - 30 Nov),
-          3 lipatan (latih 2 tahun, uji 1 tahun). Musim hujan ditentukan dari data latih saja.
+          25 lipatan (latih 24 tahun, uji 1 tahun). Musim hujan ditentukan dari data latih saja.
           Pembanding utama: klimatologi musiman.
 Keluaran: src/results_rain.json dan figures/rain_fig*.png
 Konvensi: A stokastik KOLOM, A[i, j] = P(state besok = i | state hari ini = j),
@@ -52,7 +52,7 @@ DISP = ["Clear", "Light rain", "Moderate\u2013heavy rain"] if EN else STATES
 TICKS = ["C", "L", "H"] if EN else ["C", "R", "L"]
 R = len(STATES)
 KMAX = 7
-BLOCK = 14  # panjang blok (hari) untuk block bootstrap
+NB_SKILL = 2000  # replikasi bootstrap blok-tahun untuk selang skill
 
 COMMA = FuncFormatter(lambda v, _: f"{v:g}".replace(".", DEC).replace("-", "\u2212"))
 C_BLUE, C_ORANGE, C_GRAY, C_AQUA = "#2a78d6", "#eb6834", "#6b6a66", "#1baf7a"
@@ -230,7 +230,7 @@ def order2_eval(s, months, blocks, rng) -> dict:
         "n": int(len(b2)), "brier_o2": float(b2.mean()), "brier_o1": float(b1.mean()), "brier_clim_musiman": float(bc.mean()),
         "skill_o2_vs_clim": float(1 - b2.mean() / bc.mean()), "skill_o1_vs_clim": float(1 - b1.mean() / bc.mean()),
         "rel_gain_o2_vs_o1": float(1 - b2.mean() / b1.mean()),
-        "rel_gain_ci": list(block_bootstrap_skill(b2, b1, rng)),
+        "rel_gain_ci": list(year_bootstrap_skill(b2, b1, [b - a - 1 for a, b in blocks], rng)),
     }
 
 
@@ -284,14 +284,14 @@ def pool(evs: list[dict]) -> dict:
     return {k: {m: {q: np.concatenate([e[k][m][q] for e in evs]) for q in ("brier", "hit")} for m in MODELS} for k in range(1, KMAX + 1)}
 
 
-def block_bootstrap_skill(b_model, b_ref, rng, nb=1000):
-    n = len(b_model)
-    nblk = int(np.ceil(n / BLOCK))
-    out = []
-    for _ in range(nb):
-        starts = rng.integers(0, n - BLOCK + 1, size=nblk)
-        ix = np.concatenate([np.arange(a, a + BLOCK) for a in starts])[:n]
-        out.append(1 - b_model[ix].mean() / b_ref[ix].mean())
+def year_bootstrap_skill(b_model, b_ref, sizes, rng, nb=NB_SKILL):
+    """Selang 95% skill: tahun uji (blok berurutan sepanjang sizes) di-resample utuh dengan pengembalian."""
+    assert sum(sizes) == len(b_model) == len(b_ref)
+    cut = np.cumsum(sizes)[:-1]
+    sm = np.array([x.sum() for x in np.split(b_model, cut)])
+    sr = np.array([x.sum() for x in np.split(b_ref, cut)])
+    ix = rng.integers(0, len(sizes), size=(nb, len(sizes)))
+    out = 1 - sm[ix].sum(axis=1) / sr[ix].sum(axis=1)  # model dan acuan memakai pasangan yang sama, jadi N saling hapus
     return float(np.percentile(out, 2.5)), float(np.percentile(out, 97.5))
 
 
@@ -490,14 +490,15 @@ def main() -> None:
 
     eval_out = {}
     for k in range(1, KMAX + 1):
+        sizes = [len(e[k]["markov"]["brier"]) for e in evs]  # pasangan per tahun uji
         row = {m: {"brier": float(ev[k][m]["brier"].mean()), "acc": float(ev[k][m]["hit"].mean())} for m in MODELS}
         ref_s = ev[k]["klimatologi_musiman"]["brier"]
         ref_g = ev[k]["klimatologi"]["brier"]
         for m in ("markov", "markov_musiman", "persistensi"):
             row[m]["skill_vs_clim_musiman"] = float(1 - ev[k][m]["brier"].mean() / ref_s.mean())
-            row[m]["skill_clim_musiman_ci"] = list(block_bootstrap_skill(ev[k][m]["brier"], ref_s, rng))
+            row[m]["skill_clim_musiman_ci"] = list(year_bootstrap_skill(ev[k][m]["brier"], ref_s, sizes, rng))
             row[m]["skill_vs_clim_global"] = float(1 - ev[k][m]["brier"].mean() / ref_g.mean())
-            row[m]["skill_clim_global_ci"] = list(block_bootstrap_skill(ev[k][m]["brier"], ref_g, rng))
+            row[m]["skill_clim_global_ci"] = list(year_bootstrap_skill(ev[k][m]["brier"], ref_g, sizes, rng))
         row["klimatologi_musiman"]["skill_vs_clim_global"] = float(1 - ref_s.mean() / ref_g.mean())
         row["n_test"] = int(len(ev[k]["markov"]["brier"]))
         eval_out[k] = row
@@ -508,8 +509,8 @@ def main() -> None:
     mix = {nm: mixing_steps(A, sp["pi"]) for nm, A, sp in (("global", A_g, sp_g), ("hujan", A_w, sp_w), ("kemarau", A_d, sp_d))}
 
     results = {
-        "config": {"n_days": n, "thresholds_mm": THRESH, "seed": SEED, "block_bootstrap_days": BLOCK,
-                   "evaluation": "validasi silang 3 lipatan per tahun hidrologis (1 Des - 30 Nov)",
+        "config": {"n_days": n, "thresholds_mm": THRESH, "seed": SEED, "skill_ci": f"bootstrap blok-tahun, {NB_SKILL} replikasi",
+                   "evaluation": "validasi silang 25 lipatan per tahun hidrologis (1 Des - 30 Nov)",
                    "folds": [{"start": str(dates[a]), "end": str(dates[b]), "days": b - a + 1} for a, b in blocks]},
         "state_counts_all": np.bincount(s, minlength=R).tolist(),
         "season": {"wet_months": sinfo["wet_months"], "overall_wet_frac": sinfo["overall_wet_frac"], "monthly_wet_frac": sinfo["monthly_wet_frac"], "days_wet_season": int(season.sum()), "days_dry_season": int((1 - season).sum())},
