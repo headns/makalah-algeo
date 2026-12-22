@@ -1,7 +1,7 @@
 """Analisis tambahan (IF2123): sensitivitas ambang, replikasi lokasi, dan eigen analitik.
 
 1. Sensitivitas ambang diskritisasi (0.5/5, 1/10, 2/20 mm) pada titik pusat.
-2. Replikasi pada 3 titik lain (utara, timur, selatan) dengan ambang 1/10 mm.
+2. Replikasi pada 3 sel ERA5 tetangga (utara, timur, timur laut) dengan ambang 1/10 mm.
 3. Penyelesaian eigen secara analitik ("white-box") untuk matriks 3x3 dan
    pencocokan dengan numpy.linalg.eig; dekomposisi spektral x_k = pi + sum c_i l_i^k v_i.
 
@@ -29,9 +29,9 @@ KS = range(1, rm.KMAX + 1)
 
 LOCATIONS = {
     "pusat_alun2": ROOT / "data" / "bandung_rain_daily.csv",
-    "utara_ledeng": ROOT / "data" / "rain_utara_ledeng.csv",
-    "timur_ujungberung": ROOT / "data" / "rain_timur_ujungberung.csv",
-    "selatan_buahbatu": ROOT / "data" / "rain_selatan_buahbatu.csv",
+    "utara": ROOT / "data" / "rain_utara.csv",
+    "timur": ROOT / "data" / "rain_timur.csv",
+    "timurlaut": ROOT / "data" / "rain_timurlaut.csv",
 }
 THRESHOLD_SETS = {"0.5/5": (0.5, 5.0), "1/10": (1.0, 10.0), "2/20": (2.0, 20.0)}
 
@@ -139,7 +139,7 @@ def analytic_eig(A: np.ndarray) -> dict:
 
 
 # --------------------------------------------------------------------------
-LOCNAME = {"utara": "north", "timur": "east", "selatan": "south", "pusat": "center"}
+LOCNAME = {"utara": "north", "timur": "east", "selatan": "south", "timurlaut": "northeast", "pusat": "center"}
 
 
 def fig_robust(thr, loc):

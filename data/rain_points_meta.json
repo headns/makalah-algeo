@@ -1,33 +1,33 @@
 {
-  "utara_ledeng": {
-    "request_lat": -6.8592,
-    "request_lon": 107.5948,
-    "grid_lat": -6.85413,
-    "grid_lon": 107.59057,
-    "elevation_m": 933.0,
+  "utara": {
+    "request_lat": -6.75,
+    "request_lon": 107.5,
+    "grid_lat": -6.75,
+    "grid_lon": 107.5,
+    "elevation_m": 848.0,
     "n_days": 9131,
     "n_missing": 0,
-    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.8592&longitude=107.5948&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok"
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.75&longitude=107.5&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok&models=era5"
   },
-  "timur_ujungberung": {
-    "request_lat": -6.9137,
-    "request_lon": 107.7022,
-    "grid_lat": -6.9244285,
-    "grid_lon": 107.681274,
-    "elevation_m": 696.0,
+  "timur": {
+    "request_lat": -7.0,
+    "request_lon": 107.75,
+    "grid_lat": -7.0,
+    "grid_lon": 107.75,
+    "elevation_m": 663.0,
     "n_days": 9131,
     "n_missing": 0,
-    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.9137&longitude=107.7022&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok"
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-7.0&longitude=107.75&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok&models=era5"
   },
-  "selatan_buahbatu": {
-    "request_lat": -6.97,
-    "request_lon": 107.645,
-    "grid_lat": -6.994727,
-    "grid_lon": 107.62025,
-    "elevation_m": 667.0,
+  "timurlaut": {
+    "request_lat": -6.75,
+    "request_lon": 107.75,
+    "grid_lat": -6.75,
+    "grid_lon": 107.75,
+    "elevation_m": 572.0,
     "n_days": 9131,
     "n_missing": 0,
-    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.97&longitude=107.645&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok"
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=-6.75&longitude=107.75&start_date=2001-12-01&end_date=2026-11-30&daily=precipitation_sum&timezone=Asia%2FBangkok&models=era5"
   },
-  "accessed_utc": "2026-12-03T07:54:44+00:00"
+  "accessed_utc": "2026-12-22T07:42:42+00:00"
 }

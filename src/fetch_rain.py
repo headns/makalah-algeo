@@ -1,7 +1,9 @@
 """Mengunduh curah hujan harian Kota Bandung dari Open-Meteo Historical Weather API.
 
 Keluaran: data/bandung_rain_daily.csv (kolom: date, precip_mm)
-Catatan: Open-Meteo mengambil dari reanalisis (ERA5/ERA5-Land), bukan pos pengamatan BMKG.
+Catatan: datanya reanalisis ERA5 (sel 0,25 derajat), bukan pos pengamatan BMKG. Parameter models=era5
+wajib ditulis: tanpa itu Open-Meteo memakai "best match", yang untuk titik ini berganti dari ERA5 ke
+ECMWF IFS mulai Januari 2017, sehingga deretnya gabungan dua model dan tidak homogen.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ PARAMS = {
     "end_date": "2026-11-30",
     "daily": "precipitation_sum",
     "timezone": "Asia/Bangkok",
+    "models": "era5",
 }
 URL = "https://archive-api.open-meteo.com/v1/archive?" + urllib.parse.urlencode(PARAMS)
 
