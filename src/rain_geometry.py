@@ -35,7 +35,7 @@ def angle_deg(u: np.ndarray, v: np.ndarray) -> float:
 
 
 def main() -> None:
-    res = json.loads((rm.OUT_JSON).read_text())
+    res = json.loads(rm.OUT_JSON.read_text())
     A = {k: np.array(v) for k, v in res["A"].items()}
     out = {}
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 3.3), constrained_layout=True)
@@ -54,12 +54,7 @@ def main() -> None:
         ax.plot(lxy[:, 0], lxy[:, 1], ls="--", lw=1, color=rm.C_GRAY, zorder=2, label=rm.L(r"garis $\mathbf{v}_2$ melalui $\boldsymbol{\pi}$", r"line $\mathbf{v}_2$ through $\boldsymbol{\pi}$"))
         out[key] = {"pi": pi.tolist(), "lambda": [float(abs(x)) for x in sp["w"]], "angles_deg": {}}
         for s in range(3):
-            x = np.zeros(3)
-            x[s] = 1.0
-            traj = [x]
-            for k in range(1, 8):
-                traj.append(np.linalg.matrix_power(A[key], k) @ x)
-            traj = np.array(traj)
+            traj = np.array([np.linalg.matrix_power(A[key], k)[:, s] for k in range(8)])
             xy = to_xy(traj)
             ax.plot(xy[:, 0], xy[:, 1], "-o", ms=3.2, lw=1.3, color=COLS[s], zorder=3, label=rm.L(f"mulai dari {rm.STATES[s]}", f"start from {rm.DISP[s].lower()}"))
             for k in (1, 2, 3, 4):
@@ -76,12 +71,10 @@ def main() -> None:
     fig.savefig(rm.FIG / "rain_fig6_simplex.png")
     plt.close(fig)
 
-    ang3 = [v for key in ("hujan", "kemarau") for n, v in out[key]["angles_deg"].items() if n.endswith("_k3")]
-    ang2 = [v for key in ("hujan", "kemarau") for n, v in out[key]["angles_deg"].items() if n.endswith("_k2")]
-    out["max_angle_k2_deg"] = max(ang2)
-    out["max_angle_k3_deg"] = max(ang3)
+    for k in (2, 3):
+        out[f"max_angle_k{k}_deg"] = max(v for key in ("hujan", "kemarau") for n, v in out[key]["angles_deg"].items() if n.endswith(f"_k{k}"))
     OUT.write_text(json.dumps(out, indent=2))
-    print("sudut maks k=2:", round(max(ang2), 2), "k=3:", round(max(ang3), 2))
+    print("sudut maks k=2:", round(out["max_angle_k2_deg"], 2), "k=3:", round(out["max_angle_k3_deg"], 2))
     for key in ("hujan", "kemarau"):
         print(key, {n: round(v, 2) for n, v in out[key]["angles_deg"].items()})
 
