@@ -136,7 +136,7 @@ def count_seasons(s: np.ndarray, tr: np.ndarray, wet: np.ndarray) -> dict:
 
 
 def to_column_stochastic(C: np.ndarray) -> np.ndarray:
-    return (C / C.sum(axis=1, keepdims=True)).T
+    return (C / C.sum(axis=-1, keepdims=True)).swapaxes(-1, -2)  # C boleh berupa tumpukan (n, R, R)
 
 
 def spectral(A: np.ndarray) -> dict:
@@ -164,24 +164,26 @@ def mixing_steps(A: np.ndarray, pi: np.ndarray, eps=0.01, kmax=500) -> int:
     return kmax
 
 
+def pi_lam2(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """pi dan |lambda_2| untuk tumpukan matriks (n, R, R) sekaligus."""
+    w, V = np.linalg.eig(A)
+    order = np.argsort(-np.abs(w), axis=1)
+    n = np.arange(len(A))
+    pi = np.real(V[n, :, order[:, 0]])
+    return pi / pi.sum(axis=1, keepdims=True), np.abs(w[n, order[:, 1]])
+
+
+def ci95(pis: np.ndarray, l2s: np.ndarray) -> dict:
+    (pi_lo, pi_hi), (l_lo, l_hi) = np.percentile(pis, [2.5, 97.5], axis=0), np.percentile(l2s, [2.5, 97.5])
+    return {"pi_lo": pi_lo.tolist(), "pi_hi": pi_hi.tolist(), "lam2_lo": float(l_lo), "lam2_hi": float(l_hi)}
+
+
 def mc_ci(C: np.ndarray, rng, nb=2000):
     """Bootstrap parametrik: tiap baris hitungan ~ Multinomial(n_j, A[:, j])."""
-    P_rows = C / C.sum(axis=1, keepdims=True)
-    pis, l2s = [], []
-    for _ in range(nb):
-        Cb = np.vstack([rng.multinomial(int(C[j].sum()), P_rows[j]) for j in range(R)]).astype(float)
-        if (Cb.sum(axis=1) == 0).any():
-            continue
-        sp = spectral(to_column_stochastic(Cb))
-        pis.append(sp["pi"])
-        l2s.append(lam2(sp))
-    pis, l2s = np.array(pis), np.array(l2s)
-    return {
-        "pi_lo": np.percentile(pis, 2.5, axis=0).tolist(),
-        "pi_hi": np.percentile(pis, 97.5, axis=0).tolist(),
-        "lam2_lo": float(np.percentile(l2s, 2.5)),
-        "lam2_hi": float(np.percentile(l2s, 97.5)),
-    }
+    n_j = C.sum(axis=1)
+    Cb = rng.multinomial(n_j.astype(int), C / n_j[:, None], size=(nb, R))
+    Cb = Cb[(Cb.sum(axis=2) > 0).all(axis=1)]
+    return ci95(*pi_lam2(to_column_stochastic(Cb)))
 
 
 def second_order_lr(s: np.ndarray, mid_mask: np.ndarray | None = None) -> dict:
