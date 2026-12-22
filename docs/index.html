@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Will it rain in Bandung? A seasonal Markov chain, interactively</title>
-<meta name="description" content="Interactive demo: a seasonal Markov chain for daily rainfall in Bandung, forecast by matrix diagonalization.">
+<title>Will it rain in Bandung? An interactive seasonal Markov chain</title>
+<meta name="description" content="Interactive demo of a seasonal Markov chain that predicts the daily rainfall in Bandung with matrix diagonalization.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=Inter:wght@400;600;700&display=swap">
@@ -185,7 +185,7 @@ table.data tr.cur td { font-weight: 600; color: var(--color-accent); }
   <div class="page-head">
     <p class="label">Interactive demo · IF2123 Linear Algebra</p>
     <h1>Will it rain in Bandung tomorrow? And in a week?</h1>
-    <p class="lede">Each day is clear (&lt;1&nbsp;mm), light rain (1&ndash;10&nbsp;mm) or moderate&ndash;heavy rain (&ge;10&nbsp;mm). A Markov chain fitted to 25 years of daily data turns today's weather into probabilities <i>k</i> days ahead, <b>x</b><sub>k</sub> = A<sup>k</sup><b>x</b><sub>0</sub>, computed by diagonalization, A<sup>k</sup> = P&thinsp;D<sup>k</sup>&thinsp;P<sup>&minus;1</sup>.</p>
+    <p class="lede">Every day is either clear (under 1&nbsp;mm), light rain (1 to under 10&nbsp;mm), or moderate to heavy rain (10&nbsp;mm or more). Using 25 years of daily data, a Markov chain turns today's weather into the probabilities <i>k</i> days ahead with <b>x</b><sub>k</sub> = A<sup>k</sup><b>x</b><sub>0</sub>, where A<sup>k</sup> = P&thinsp;D<sup>k</sup>&thinsp;P<sup>&minus;1</sup> comes from diagonalization.</p>
   </div>
 
   <div class="controls">
@@ -213,15 +213,15 @@ table.data tr.cur td { font-weight: 600; color: var(--color-accent); }
     <section class="fig">
       <p class="label num">Fig. 2</p>
       <h2>Path on the probability simplex</h2>
-      <p class="sub">Every distribution is a point in the triangle. The path heads for &pi; and, after a few days, runs along the eigenvector <b>v</b><sub>2</sub>. Click a dot to jump to that day.</p>
+      <p class="sub">Every point in the triangle is a probability distribution. The path moves toward &pi;, and after a few days it follows the eigenvector <b>v</b><sub>2</sub> almost straight. Click a dot to jump to that day.</p>
       <div class="legend label"><span class="dot" style="--c:var(--color-text)">x<sub>0</sub>, x<sub>1</sub>, &hellip;, x<sub>14</sub></span><span class="dot" style="--c:var(--color-accent)">selected day</span><span class="dash">the line &pi; + t&thinsp;v<sub>2</sub></span></div>
       <svg id="simplex" viewBox="0 0 360 285" role="img" aria-label="Trajectory of the forecast distribution on the probability simplex"></svg>
     </section>
 
     <section class="fig">
       <p class="label num">Fig. 3</p>
-      <h2>How fast today is forgotten</h2>
-      <p class="sub">Distance &#8214;x<sub>k</sub> &minus; &pi;&#8214;<sub>2</sub> on a log scale. It falls by a factor |&lambda;<sub>2</sub>| per day.</p>
+      <h2>How fast today's weather is forgotten</h2>
+      <p class="sub">The distance &#8214;x<sub>k</sub> &minus; &pi;&#8214;<sub>2</sub> on a log scale. After the first few days, it shrinks by a factor of about |&lambda;<sub>2</sub>| per day.</p>
       <div class="legend label"><span style="--c:var(--color-text)">distance</span><span class="dash">bound (|c<sub>2</sub>|&#8214;v<sub>2</sub>&#8214; + |c<sub>3</sub>|&#8214;v<sub>3</sub>&#8214;)&thinsp;|&lambda;<sub>2</sub>|<sup>k</sup></span></div>
       <svg id="conv" viewBox="0 0 360 210" role="img" aria-label="Convergence of the distance to the stationary distribution"></svg>
     </section>
@@ -229,15 +229,15 @@ table.data tr.cur td { font-weight: 600; color: var(--color-accent); }
     <section class="fig">
       <p class="label num">Fig. 4</p>
       <h2>Transition matrix A</h2>
-      <p class="sub">Column = today, row = tomorrow. Each column sums to 1. The outlined column is today's weather.</p>
+      <p class="sub">The columns are today's weather and the rows are tomorrow's. Each column adds up to 1. The outlined column is the weather you picked for today.</p>
       <table class="mat" id="mat"></table>
       <div class="math" id="eig"></div>
     </section>
 
     <section class="fig span2">
       <p class="label num">Fig. 5</p>
-      <h2>The diagonalization at work</h2>
-      <p class="sub">With <b>c</b> = P<sup>&minus;1</sup><b>x</b><sub>0</sub>, the forecast splits into the stationary part plus two decaying eigenvector terms (c<sub>1</sub> = 1 always).</p>
+      <h2>The diagonalization step by step</h2>
+      <p class="sub">With <b>c</b> = P<sup>&minus;1</sup><b>x</b><sub>0</sub>, the forecast is the stationary distribution plus two eigenvector terms that shrink every day (c<sub>1</sub> is always 1).</p>
       <div class="math" id="decomp"></div>
     </section>
   </div>
@@ -466,10 +466,10 @@ function render() {
 }
 
 $("foot").innerHTML =
-  `<p>Data: ${D.n_days.toLocaleString("en")} days (${D.period[0]} to ${D.period[1]}) of ERA5 reanalysis for central Bandung ` +
-  `(grid ${D.grid.lat.toFixed(3)}°, ${D.grid.lon.toFixed(3)}°), served by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). ` +
-  `Wet-season months are those with an above-average share of rainy days.</p>` +
-  `<p>The probabilities describe this model and period. They are not an operational forecast.</p>`;
+  `<p>The data covers ${D.n_days} days (${D.period[0]} to ${D.period[1]}) from the ERA5 reanalysis, for the grid cell that covers the center of Bandung ` +
+  `(centered at ${D.grid.lat.toFixed(1)}°, ${D.grid.lon.toFixed(1)}°). It is provided by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). ` +
+  `A month belongs to the wet season if its share of rainy days is at least the overall average.</p>` +
+  `<p>These probabilities depend on this model and its data, so please don't use them as an official forecast.</p>`;
 render();
 </script>
 </body>
